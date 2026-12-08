@@ -78,8 +78,12 @@ class Ledger {
     if (f.ids) { const ids = [].concat(f.ids).map(Number); where.push(`t.id IN (${ids.map(() => '?').join(',') || 'NULL'})`); args.push(...ids); }
     if (f.q) {
       const q = '%' + String(f.q).toLowerCase().replace(/[%_\\]/g, m => '\\' + m) + '%';
-      where.push("(LOWER(IFNULL(t.merchant,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(t.notes,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(t.tags,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(c.name,'')) LIKE ? ESCAPE '\\' OR CAST(t.amount AS TEXT) LIKE ? ESCAPE '\\')");
-      args.push(q, q, q, q, '%' + String(f.q).replace(/[^\d]/g, '') + '%');
+      // an amount search like "250" or "1,234.50" also matches the amount (stored in cents)
+      const { parseMoney } = require('../lib/money');
+      const cents = /^[\s₱p]*[\d,]+(\.\d{1,2})?\s*$/i.test(String(f.q)) ? parseMoney(String(f.q)) : null;
+      where.push("(LOWER(IFNULL(t.merchant,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(t.notes,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(t.tags,'')) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(c.name,'')) LIKE ? ESCAPE '\\'" + (cents != null ? ' OR t.amount = ?' : '') + ')');
+      args.push(q, q, q, q);
+      if (cents != null) args.push(cents);
     }
     const sorts = { date: 't.date', amount: 't.amount', merchant: "LOWER(IFNULL(t.merchant,''))", category: "LOWER(IFNULL(c.name,''))", account: 'LOWER(a.name)', type: 't.type', created: 't.created_at' };
     const sortCol = sorts[f.sort] || 't.date';

@@ -129,8 +129,8 @@ function signature(headers) { return headers.map(h => norm(h)).join('|'); }
 function guessMapping(headers) {
   const find = (...res) => { const i = headers.findIndex(h => res.some(re => re.test(norm(h)))); return i >= 0 ? i : null; };
   const m = {
-    date: find(/^(transaction |posting |value |txn )?date/, /date/),
-    description: find(/description|details|particulars|narrative|memo|payee|merchant|remarks|transaction$/),
+    date: find(/^(transaction |posting |value |txn )?date/, /date/, /^(when|day)$/),
+    description: find(/description|details|particulars|narrative|memo|payee|merchant|remarks|transaction$/, /^(what|item|name|for)$/),
     amount: find(/^amount|^amt|^value$|^total/),
     debit: find(/debit|withdrawal|money out|paid out|^out$|spent|expense/),
     credit: find(/credit|deposit|money in|paid in|^in$|received|income/),

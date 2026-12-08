@@ -42,6 +42,11 @@ test('balances with income, expense and transfers', async () => {
     // running balance column for the cash account
     const list = t.ledger.transactions({ account_id: t.cash.id, sort: 'date', dir: 'asc' }).rows;
     assert.deepEqual(list.map(r => r.running_balance), [3500000, 3474950, 3374950]);
+    // search: words match text only; an amount matches that exact amount
+    assert.deepEqual(t.ledger.transactions({ q: 'jolli' }).rows.map(r => r.merchant), ['Jollibee']);
+    assert.equal(t.ledger.transactions({ q: 'nothing like this' }).total, 0);
+    assert.deepEqual(t.ledger.transactions({ q: '250.50' }).rows.map(r => r.merchant), ['Jollibee']);
+    assert.deepEqual(t.ledger.transactions({ q: '1,200' }).rows.map(r => r.merchant), ['Shopee']);
     // transfers validation
     assert.throws(() => add({ date: '2026-03-07', type: 'transfer', amount: 1, account_id: t.cash.id, to_account_id: t.cash.id }), /different/);
     assert.throws(() => add({ date: '2026-03-07', type: 'transfer', amount: 1, account_id: t.cash.id }), /"to" account/);

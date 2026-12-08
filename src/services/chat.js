@@ -216,7 +216,7 @@ class Chat {
       case 'statement': {
         const url = `/api/statements/generate?format=${it.format}&from=${it.range.from}&to=${it.range.to}`;
         const label = { xlsx: 'spreadsheet (.xlsx)', docx: 'Word document (.docx)', pdf: 'PDF' }[it.format];
-        return { kind: 'file', text: `Your ${it.range.label} statement as a ${label} is ready.`, url, filename: `statement-${it.range.from}-to-${it.range.to}.${it.format}` };
+        return { kind: 'file', text: `Your statement for ${it.range.label} is ready as a ${label}.`, url, filename: `statement-${it.range.from}-to-${it.range.to}.${it.format}` };
       }
     }
     return { kind: 'help', text: "I didn't understand that. Try one of these:", examples: EXAMPLES };

@@ -89,7 +89,8 @@ function leadDays(rule) { const p = periodDays(rule); return p <= 1 ? 0 : Math.m
 /**
  * Expected vs received per occurrence in [from, to].
  * txns: income transactions linked to this source [{date, amount}].
- * Each occurrence owns the window [occ - lead, nextOcc - lead).
+ * Each occurrence owns the window [occ - lead, nextOcc - lead): a payment up to `lead` days early
+ * counts for the coming date; a later one counts for the next date (use "Mark received" for a late one).
  * status: received (>= expected) | partial | pending (future, nothing yet) | missed (past, nothing)
  */
 function expectedVsReceived(source, txns, from, to, today) {
