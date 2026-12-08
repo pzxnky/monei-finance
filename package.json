@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test --test-concurrency=1 test/",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
@@ -29,7 +29,7 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "hyperformula": "^4.0.0",
+    "hyperformula": "^3.5.0",
     "playwright-core": "^1.65.2"
   }
 }

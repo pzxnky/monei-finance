@@ -81,7 +81,8 @@ function pdfToTable(lines) {
       let desc = rest.join(' ').slice(dm[0].length).trim();
       if (rest.length && rest[0].startsWith(dm[0]) && rest[0].length > dm[0].length) desc = (rest[0].slice(dm[0].length) + ' ' + rest.slice(1).join(' ')).trim();
       rows.push([dm[0], desc.replace(/\s+/g, ' '), amounts[0] || '', amounts[1] || '', amounts[2] || '']);
-    } else if (rows.length && !dm && !amounts.length && text.length < 80 && rows[rows.length - 1][1].length < 120) {
+    } else if (rows.length && !dm && !amounts.length && text.length < 80 && rows[rows.length - 1][1].length < 120
+      && !/^(page\s*\d+|\d+\s*(of|\/)\s*\d+$)|statement|continued|forward|total|balance|account (no|number)|printed|generated|\bdate\b.*\bdescription\b/i.test(text.trim())) {
       rows[rows.length - 1][1] += ' ' + text.trim(); // continuation line of the description
     }
   }

@@ -525,7 +525,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const timer = setInterval(() => { try { auth.purgeExpired(); } catch { /* ignore */ } }, 10 * 60 * 1000);
   timer.unref();
 
-  return { app, db, repo, ledger, finance, auth, chat, ocr, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
+  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
 }
 
 const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 'piggy-bank', 'target', 'chart-column', 'file-up', 'settings', 'history', 'trash-2', 'calendar-clock',

@@ -56,8 +56,8 @@ function labelScore(line) {
     if (!re.test(l)) continue;
     if (sc < 0) neg = Math.min(neg ?? 0, sc); else pos = Math.max(pos ?? 0, sc);
   }
-  if (/sub\s*-?\s*total/.test(l)) return 40;
-  if (neg != null && (pos == null || !/(total|amount)/.test(l))) return neg;
+  if (/\bsub\s*-?\s*total\b/.test(l)) return 40;
+  if (neg != null && (pos == null || !/\b(total|amount)\b/.test(l))) return neg;
   return pos;
 }
 

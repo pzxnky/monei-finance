@@ -237,7 +237,7 @@ function parseCommand(text, ctx) {
   if (/\ballowance\b/.test(s) && /\b(when|next|due)\b/.test(s) && !/\d/.test(s)) return { intent: 'next_allowance' };
   if (/\ballowance\b/.test(s) && /\b(expected|vs|versus|received this|how much did i (get|receive))\b/.test(s)) return { intent: 'allowance_status' };
 
-  const isQuestion = /\?\s*$/.test(original) || /^(how|what|what's|whats|show|list|display|view|tell|give me|who|when|where|which|do i|does|did i|am i|is my|my (balance|loans|debts|budget|net worth)|balance|net worth|networth|recent|latest|upcoming)\b/.test(s) || (/\b(balance|net ?worth)\b/.test(s) && !/\d/.test(s));
+  const isQuestion = /\?\s*$/.test(original) || /^(how|what|what's|whats|show|list|display|view|tell|give me|who|when|where|which|do i|does|did i|am i|is my|my (balance|loans|debts|budget|net worth)|balance|net worth|networth|recent|latest|upcoming)\b/.test(s) || (/\b(balance|net ?worth|budgets?|loans?|debts?)\b/.test(s) && !/\d/.test(s));
 
   if (isQuestion) return parseQuery(s, ctx) || unknown(original);
 
