@@ -214,3 +214,60 @@ test('API flows: transactions, chat confirm + undo, import, templates, backup ro
     assert.equal((await c.post('/api/attachments', undefined, { form: bad })).status, 400);
   } finally { await s.stop(); }
 });
+
+test('devices: sessions list, sign out one / others; phone access changes only from this PC', async () => {
+  const s = await startApp();
+  try {
+    const a = s.client();
+    await a.post('/api/auth/signup', { username: 'owner', password: 'correct horse' }, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Edg/140' } });
+    const b = s.client();
+    await b.post('/api/auth/login', { username: 'owner', password: 'correct horse' }, { headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1' } });
+    const c = s.client();
+    await c.post('/api/auth/login', { username: 'owner', password: 'correct horse' });
+    let list = (await a.get('/api/sessions')).data;
+    assert.equal(list.length, 3);
+    assert.equal(list.filter(x => x.current).length, 1);
+    assert.ok(list.some(x => /iPhone/.test(x.user_agent)));
+    assert.ok(list.every(x => x.ip === '127.0.0.1' && /^[0-9a-f]{16}$/.test(x.id)));
+    // sign out one specific device
+    const phone = list.find(x => /iPhone/.test(x.user_agent));
+    assert.equal((await a.del('/api/sessions/' + phone.id)).data.revoked, 1);
+    assert.equal((await b.get('/api/bootstrap')).status, 401);
+    // the current session cannot be revoked through the id route
+    const me = list.find(x => x.current);
+    assert.equal((await a.del('/api/sessions/' + me.id)).data.revoked, 0);
+    // sign out all others
+    assert.equal((await a.post('/api/sessions/revoke-others', {})).data.revoked, 1);
+    assert.equal((await c.get('/api/bootstrap')).status, 401);
+    assert.equal((await a.get('/api/bootstrap')).status, 200);
+    // phone access: status, QR codes, and the setting is saved (no live re-listen in tests)
+    let pa = (await a.get('/api/phone-access')).data;
+    assert.equal(pa.enabled, false); assert.equal(pa.active, false); assert.equal(pa.fromThisPc, true);
+    for (const x of pa.addresses) { assert.match(x.url, /^http:\/\/[\d.]+:\d+$/); assert.match(x.qr, /^data:image\/svg\+xml;base64,/); }
+    const r = await a.put('/api/phone-access', { enabled: true });
+    assert.deepEqual([r.data.enabled, r.data.restartRequired], [true, true]);
+    pa = (await a.get('/api/phone-access')).data;
+    assert.equal(pa.enabled, true);
+    assert.equal(s.db.prepare("SELECT value FROM settings WHERE key = 'phone_access'").get().value, '1');
+    // with phone access active, LAN Host headers are accepted
+    s.network.active = true;
+    const st = await new Promise((res, rej) => require('node:http').get(s.base + '/api/auth/status', { headers: { Host: `192.168.1.4:${s.network.port}` } }, r2 => { r2.resume(); res(r2.statusCode); }).on('error', rej));
+    assert.equal(st, 200);
+  } finally { await s.stop(); }
+});
+
+test('login lockout is per address: 5 failures -> 15 minutes', async () => {
+  const s = await startApp();
+  try {
+    await s.client().post('/api/auth/signup', { username: 'owner', password: 'correct horse' });
+    const lim = s.auth.loginLimiter;
+    assert.equal(lim.max, 5); assert.equal(lim.lockMs, 15 * 60000);
+    const x = s.client();
+    for (let i = 0; i < 4; i++) assert.equal((await x.post('/api/auth/login', { username: 'owner', password: 'bad ' + i })).status, 401);
+    assert.equal((await x.post('/api/auth/login', { username: 'owner', password: 'correct horse' })).status, 200); // success resets the count
+    for (let i = 0; i < 5; i++) await x.post('/api/auth/login', { username: 'owner', password: 'bad ' + i });
+    const r = await x.post('/api/auth/login', { username: 'owner', password: 'correct horse' });
+    assert.equal(r.status, 429);
+    assert.match(r.data.error, /15 minute/);
+  } finally { await s.stop(); }
+});

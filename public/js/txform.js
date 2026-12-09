@@ -194,7 +194,12 @@ export function openScreenshotFlow(file) {
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { m.close(); runOcr(f); } });
   const onPaste = (e) => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); e.stopPropagation(); m.close(); runOcr(f); } };
   document.addEventListener('paste', onPaste, true);
-  const m = modal({ title: 'Add from a screenshot', body: h('div', { class: 'stack' }, drop, h('p', { class: 'hint' }, 'Works with receipts and GCash, Maya or bank app screenshots. Text is read on this computer; you review everything before it is saved.')), onClose: () => document.removeEventListener('paste', onPaste, true) });
+  // on phones: one button opens the camera, the other the photo gallery
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: (e) => { const f = e.target.files[0]; if (f) { m.close(); runOcr(f); } } });
+  const phoneButtons = h('div', { class: 'btn-row phone-only' },
+    h('label', { class: 'btn primary grow-btn' }, icon('camera'), 'Take a photo', camera),
+    h('button', { class: 'btn grow-btn', type: 'button', onclick: () => picker.click() }, icon('image'), 'Choose from gallery'));
+  const m = modal({ title: 'Add from a screenshot', body: h('div', { class: 'stack' }, phoneButtons, drop, h('p', { class: 'hint' }, 'Works with receipts and GCash, Maya or bank app screenshots. Text is read on your computer; you review everything before it is saved.')), onClose: () => document.removeEventListener('paste', onPaste, true) });
 }
 
 async function runOcr(file) {

@@ -51,7 +51,7 @@ function sourceCard(s) {
         (o.status === 'missed' || o.status === 'due' || o.status === 'partial') ? h('button', { class: 'btn sm', onclick: () => receive(o.date) }, 'Mark received') : null);
     })) : null,
     h('div', { class: 'row hint', style: { justifyContent: 'space-between' } }, h('span', null, acc ? `Lands in ${acc.name}` : 'No account set', s.mode === 'auto' ? ' · records automatically' : s.mode === 'remind' && scheduled ? ' · reminds you' : ''),
-      h('span', { class: 'btn-row' }, h('a', { href: `#/transactions?all=1`, onclick: (e) => { e.preventDefault(); location.hash = '#/transactions?all=1'; } }, 'History'),
+      h('span', { class: 'btn-row' }, h('a', { href: '#/transactions?all=1' }, 'History'),
         h('button', { class: 'btn sm', onclick: () => receiveDialog(s) }, icon('plus'), 'Record'))));
 }
 

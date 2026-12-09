@@ -21,6 +21,7 @@ Everything is in the **`data`** folder next to this file:
 | `data/uploads/` | Receipt and screenshot images attached to transactions |
 | `data/backups/` | Automatic safety copies made right before a restore |
 | `data/ocr-cache/` | OCR working files (safe to delete) |
+| `data/logs/` | `server.log` (rotated at 5 MB), written whether started by hand or with Windows |
 
 `data/` is in `.gitignore`. Nothing is sent to the internet: the server listens on 127.0.0.1 only, fonts, icons and charts are served from this folder, and OCR runs locally with bundled English language data.
 
@@ -71,9 +72,42 @@ Keyboard: `N` new transaction, `/` open Ask, `Esc` closes dialogs.
 - Amortized loans: interest accrues on the unpaid principal at each monthly due date, and payments cover accrued interest first. Simple-interest loans: the flat interest is fixed at the start and each payment is split in proportion.
 - Allowance received up to 2 days early counts for the coming date; use "Mark received" for a late one.
 
+## Use it on your phone
+
+Your phone becomes a remote screen for the app on your PC. The PC stays the only server and the only copy of your data, so the PC must be on and Monei must be running.
+
+**On the same Wi-Fi (at home)**
+
+1. On the PC, open **Settings → Phone access** and switch it on. It applies right away (the app reconnects for a second).
+2. Click **Add firewall rule** and approve the Windows prompt, or right-click `scripts\allow-phone-firewall.ps1` → *Run with PowerShell*. This allows TCP 8810 only on networks marked **Private** (your home Wi-Fi) from the local subnet and Tailscale. It needs administrator rights once. Undo it with `scripts\remove-phone-firewall.ps1`.
+   - Your home Wi-Fi must be a *Private* network (Windows Settings → Network & internet → Wi-Fi → your network). The script warns if it is Public.
+   - If Windows ever asked "Allow Node.js on public networks?" and you chose Cancel, Windows may have saved a *block* rule for node.exe that overrides this one. Remove it in *Windows Defender Firewall → Advanced settings → Inbound Rules* (look for "Node.js").
+3. Scan the QR code on that page with your phone's camera (or type the `http://192.168.x.x:8810` address shown) and sign in.
+4. Add it to your home screen: iPhone Safari → Share → **Add to Home Screen**; Android Chrome → ⋮ → **Add to Home screen**. Monei opens full screen like an app.
+5. Optional: **Start with Windows** (same page, or `scripts\install-startup.ps1`) runs Monei in the background whenever you sign in to the PC, so your phone can reach it without opening anything. Logs go to `data\logs\`. No admin needed; remove with `scripts\remove-startup.ps1`.
+
+Receipts: on the phone, **Add from screenshot → Take a photo** opens the camera; **Choose from gallery** picks a saved screenshot. The image is sent to your PC and read there.
+
+**Away from home (Tailscale)**
+
+1. Install [Tailscale](https://tailscale.com/download) on the PC and on your phone, and sign in to both with the **same account**.
+2. Keep Phone access on and the firewall rule added (it already includes Tailscale's 100.64.0.0/10 range).
+3. On the phone (with Tailscale connected) open `http://<pc-tailscale-ip>:8810`. The 100.x address and its QR code appear under Settings → Phone access once Tailscale is running on the PC.
+4. Optional, for a full app install on Android and an HTTPS address: on the PC run `tailscale serve --bg 8810` and open the `https://<pc-name>.<tailnet>.ts.net` address it prints. Only your own Tailscale devices can reach it.
+
+Never forward port 8810 on your router or use any "expose to the internet" tunnel. Monei refuses every address outside this PC, private home networks and Tailscale anyway, but it is designed for your own devices only.
+
+**How it is protected on the network**
+
+- Off by default. When off, Monei listens on 127.0.0.1 only. When on, it listens on all interfaces but an allowlist only accepts 127.0.0.1/::1, private ranges (10/8, 172.16/12, 192.168/16) and Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48); everything else gets 403. Phone access can only be switched from the PC itself.
+- Five wrong passwords from one device lock that device out for 15 minutes.
+- **Settings → Security → Signed-in devices** lists every browser and phone signed in (device, address, last activity). Use **Sign out other devices** if you lose your phone.
+- Plain HTTP is used on your home Wi-Fi: someone already on your Wi-Fi could in theory read the traffic, so use it on networks you trust. Over Tailscale the link is end-to-end encrypted (WireGuard), and `tailscale serve` adds HTTPS.
+- The phone keeps no financial data: the service worker caches only the app's own files (HTML, CSS, scripts, fonts, icons), never `/api/` responses or attachments. Service workers need HTTPS or localhost, so on plain http over Wi-Fi the app works but without that offline shell.
+
 ## Security
 
-- Listens on 127.0.0.1 only and refuses requests for other host names (blocks DNS rebinding).
+- Listens on 127.0.0.1 only unless Phone access is on (see above), and refuses requests for unknown host names (blocks DNS rebinding).
 - Passwords and recovery codes are stored as scrypt hashes. Session cookie is HttpOnly and SameSite=Strict; sessions end after 30 minutes without activity (configurable).
 - Every API route except sign-in, sign-up and reset requires a session; state-changing requests require a CSRF token and a custom header; login and reset are rate-limited.
 - Content-Security-Policy, frame, referrer and content-type headers; parameterized SQL; input validation on every field; uploads are checked by file signature and served only to a signed-in session.
@@ -84,6 +118,8 @@ Keyboard: `N` new transaction, `/` open Ask, `Esc` closes dialogs.
 ```
 npm test        # unit and API tests (node:test)
 npm run e2e     # end-to-end run in Microsoft Edge on port 8811 with a throwaway data folder; screenshots in ./screenshots
+npm run e2e:phone  # phone access: turns it on, uses the app from the LAN address in a phone-sized browser (port 8812)
+node scripts/make-icons.js  # regenerate the PWA icons
 ```
 
 Code map: `src/lib` pure logic (money, dates, loans, schedules, OCR text parsing, chat parser, CSV, rollups), `src/services` database-backed services, `src/app.js` routes and security, `public/` the browser app (no build step).

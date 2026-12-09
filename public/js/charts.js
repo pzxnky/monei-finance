@@ -57,8 +57,14 @@ export function cashflowChart(canvas, months, labels) {
         { label: 'Spending', data: months.map(m => m.expense / 100), backgroundColor: months.map(m => m.month === cur ? t.neutral2 : t.neutral), borderRadius: 4, maxBarThickness: 18, categoryPercentage: 0.7, barPercentage: 0.9 },
       ],
     },
-    options: base(t),
+    options: emptySafe(base(t), months.flatMap(m => [m.income, m.expense])),
   });
+}
+
+/** With no data, give the axis a sensible range instead of repeated "₱0 / ₱1" ticks. */
+function emptySafe(opts, values) {
+  if (!values.some(v => v > 0)) { opts.scales.y.suggestedMin = 0; opts.scales.y.suggestedMax = 1000; }
+  return opts;
 }
 
 export function lineChart(canvas, labels, values, label = 'Net worth') {

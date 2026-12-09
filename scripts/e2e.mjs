@@ -197,7 +197,7 @@ try {
   }
   await go('dashboard');
   await page.click('.topbar button[aria-label="Add from screenshot"]');
-  await modal().locator('input[type=file]').setInputFiles(receiptPng);
+  await modal().locator('.drop input[type=file]').setInputFiles(receiptPng);
   await page.waitForSelector('.review', { timeout: 60000 });
   await waitIdle();
   const ocrAmount = await modal().locator('input[name=amount]').inputValue();

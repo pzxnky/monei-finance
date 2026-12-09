@@ -20,11 +20,14 @@ const D = require('./lib/dates');
 const L = require('./lib/loans');
 const { parseReceipt } = require('./lib/ocrparse');
 const { formatCents } = require('./lib/money');
+const NET = require('./lib/netallow');
+const QRCode = require('qrcode');
+const SYS = require('./services/system');
 
 const ROOT = path.join(__dirname, '..');
 const COOKIE = 'monei_sid';
 
-function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHosts } = {}) {
+function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHosts, phoneAccessActive = false, applyNetwork } = {}) {
   const db = openDb(dataDir);
   const repo = new Repo(db);
   const ledger = new Ledger(db);
@@ -33,7 +36,10 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const chat = new Chat({ ledger, finance, repo });
   const ocr = new OCR(dataDir);
   const uploads = new importer.UploadStore();
-  const hosts = new Set(allowedHosts || [`127.0.0.1:${port}`, `localhost:${port}`]);
+  const hosts = new Set(allowedHosts || []); // extra Host values (tests)
+  // network.active: whether the server currently listens on all interfaces (phone access applied)
+  const network = { port, active: !!phoneAccessActive };
+  const hostOk = (h) => hosts.has(String(h || '').toLowerCase()) || NET.isAllowedHost(h, { port: network.port, phoneAccess: network.active });
 
   const app = express();
   app.disable('x-powered-by');
@@ -41,15 +47,17 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   app.set('query parser', 'simple');
 
   // ---------- security ----------
+  // only loopback, private LAN and Tailscale clients (403 otherwise); only our own Host names (DNS-rebinding guard)
+  app.use(NET.networkGuard(hostOk));
   app.use((req, res, next) => {
-    // DNS-rebinding guard: only answer to our own loopback host names
-    if (!hosts.has(String(req.headers.host || '').toLowerCase())) return res.status(421).type('text').send('Misdirected request');
     res.set({
       'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-      'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     });
+    // browsers only honour COOP on trustworthy origins (localhost / https); on plain-http LAN it just logs a warning
+    if (NET.isLoopback(req.socket.remoteAddress) || req.secure) res.set('Cross-Origin-Opener-Policy', 'same-origin');
     next();
   });
 
@@ -59,7 +67,8 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
       // custom header forces a CORS preflight, so other sites cannot forge these requests
       if (req.get('X-Requested-With') !== 'monei') return next(new HttpError(403, 'Missing request header'));
       const origin = req.get('Origin');
-      if (origin && !hosts.has(origin.replace(/^https?:\/\//, '').toLowerCase())) return next(new HttpError(403, 'Bad origin'));
+      const oHost = origin ? origin.replace(/^https?:\/\//, '').toLowerCase() : null;
+      if (origin && (!hostOk(oHost) || oHost !== String(req.headers.host || '').toLowerCase())) return next(new HttpError(403, 'Bad origin'));
     }
     next();
   });
@@ -77,6 +86,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   }
   function clearCookie(res) { res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); }
 
+  const clientInfo = (req) => ({ ip: NET.normalizeIp(NET.normalizeIp(req.socket.remoteAddress)), userAgent: String(req.get('User-Agent') || '').slice(0, 300) });
   const wrap = fn => (req, res, next) => { try { const r = fn(req, res, next); if (r && r.catch) r.catch(next); } catch (e) { next(e); } };
   const actx = req => ({ username: req.session.username });
 
@@ -88,21 +98,21 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   app.post('/api/auth/signup', wrap(async (req, res) => {
     const { username, password } = req.body || {};
     const r = await auth.signup(username, password);
-    const s = auth.createSession(r.userId);
+    const s = auth.createSession(r.userId, clientInfo(req));
     setCookie(res, s.token);
     res.json({ ok: true, recoveryCode: r.recoveryCode, csrf: s.csrf, username: String(username).trim() });
   }));
   app.post('/api/auth/login', wrap(async (req, res) => {
     const { username, password } = req.body || {};
-    const id = await auth.login(username, password, req.socket.remoteAddress);
-    const s = auth.createSession(id);
+    const id = await auth.login(username, password, NET.normalizeIp(req.socket.remoteAddress));
+    const s = auth.createSession(id, clientInfo(req));
     setCookie(res, s.token);
     res.json({ ok: true, csrf: s.csrf, username: auth.user().username });
   }));
   app.post('/api/auth/reset', wrap(async (req, res) => {
     const { username, recoveryCode, newPassword } = req.body || {};
-    const r = await auth.resetPassword(username, recoveryCode, newPassword, req.socket.remoteAddress);
-    const s = auth.createSession(r.userId);
+    const r = await auth.resetPassword(username, recoveryCode, newPassword, NET.normalizeIp(req.socket.remoteAddress));
+    const s = auth.createSession(r.userId, clientInfo(req));
     setCookie(res, s.token);
     res.json({ ok: true, recoveryCode: r.recoveryCode, csrf: s.csrf, username: auth.user().username });
   }));
@@ -124,6 +134,48 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   app.post('/api/auth/password', wrap(async (req, res) => { await auth.changePassword(req.session.userId, req.body.current, req.body.next); res.json({ ok: true }); }));
   app.post('/api/auth/recovery', wrap(async (req, res) => { res.json({ recoveryCode: await auth.newRecoveryCode(req.session.userId, req.body.password) }); }));
   app.post('/api/auth/ping', (req, res) => res.json({ ok: true }));
+
+  // ---------- devices / sessions ----------
+  app.get('/api/sessions', (req, res) => res.json(auth.listSessions(req.session.tokenHash)));
+  app.post('/api/sessions/revoke-others', (req, res) => { const n = auth.revokeOthers(req.session.tokenHash); repo.audit({ ...actx(req), batch: null }, 'sessions', null, 'revoke', null, { count: n }, 'Signed out other devices'); res.json({ revoked: n }); });
+  app.delete('/api/sessions/:id', wrap((req, res) => res.json({ revoked: auth.revokeSession(req.params.id, req.session.tokenHash) })));
+
+  // ---------- phone access ----------
+  const fromThisPc = (req) => NET.isLoopback(req.socket.remoteAddress);
+  const onlyThisPc = (req) => { if (!fromThisPc(req)) throw new HttpError(403, 'This can only be changed on the computer running Monei Finance'); };
+  app.get('/api/phone-access', wrap(async (req, res) => {
+    const enabled = ledger.settings().phone_access === '1';
+    const addrs = NET.localAddresses();
+    const addresses = await Promise.all(addrs.map(async a => {
+      const url = `http://${a.address}:${network.port}`;
+      const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+      return { ...a, url, qr: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') };
+    }));
+    res.json({ enabled, active: network.active, canApply: !!applyNetwork, port: network.port, addresses, fromThisPc: fromThisPc(req),
+      firewall: await SYS.firewallRuleStatus(), firewallRule: SYS.RULE_NAME, startup: SYS.startupInstalled(), platform: process.platform });
+  }));
+  app.put('/api/phone-access', wrap(async (req, res) => {
+    onlyThisPc(req);
+    const enabled = req.body && req.body.enabled === true;
+    db.prepare("INSERT INTO settings(key, value) VALUES ('phone_access', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(enabled ? '1' : '0');
+    repo.audit({ ...actx(req), batch: null }, 'settings', null, 'update', null, { phone_access: enabled }, enabled ? 'Turned phone access on' : 'Turned phone access off');
+    const willApply = !!applyNetwork && enabled !== network.active;
+    res.json({ enabled, applying: willApply, restartRequired: !applyNetwork && enabled !== network.active });
+    if (willApply) res.on('finish', () => setTimeout(() => applyNetwork(enabled).catch(e => console.error('Could not change listening mode:', e.message)), 150));
+  }));
+  app.post('/api/phone-access/firewall', wrap((req, res) => {
+    onlyThisPc(req);
+    if (process.platform !== 'win32') throw bad('The firewall helper is for Windows');
+    SYS.runFirewallScript(req.body.action === 'remove' ? 'remove' : 'add', network.port);
+    res.json({ ok: true, message: 'Windows will ask for permission on the desktop. Approve it, then refresh this page.' });
+  }));
+  app.post('/api/startup', wrap(async (req, res) => {
+    onlyThisPc(req);
+    if (process.platform !== 'win32') throw bad('Start with Windows is for Windows');
+    const installed = await SYS.runStartupScript(req.body.action === 'remove' ? 'remove' : 'install');
+    repo.audit({ ...actx(req), batch: null }, 'settings', null, 'update', null, { start_with_windows: installed }, installed ? 'Start with Windows turned on' : 'Start with Windows turned off');
+    res.json({ installed });
+  }));
 
   // ---------- bootstrap & settings ----------
   app.get('/api/bootstrap', wrap((req, res) => {
@@ -525,7 +577,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const timer = setInterval(() => { try { auth.purgeExpired(); } catch { /* ignore */ } }, 10 * 60 * 1000);
   timer.unref();
 
-  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
+  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, network, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
 }
 
 const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 'piggy-bank', 'target', 'chart-column', 'file-up', 'settings', 'history', 'trash-2', 'calendar-clock',
@@ -533,7 +585,7 @@ const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 
   'download', 'upload', 'image', 'file-text', 'filter', 'send', 'circle-alert', 'info', 'arrow-up-right', 'arrow-down-left', 'repeat', 'utensils', 'shopping-basket', 'bus',
   'receipt', 'house', 'shopping-bag', 'heart-pulse', 'graduation-cap', 'clapperboard', 'sparkle', 'gift', 'plane', 'badge-percent', 'circle-dashed', 'briefcase', 'store',
   'percent', 'credit-card', 'smartphone', 'building-2', 'coins', 'menu', 'more-horizontal', 'copy', 'printer', 'lock', 'key-round', 'clipboard-paste', 'calendar', 'tag',
-  'arrow-up', 'arrow-down', 'grip-vertical', 'eye', 'rotate-ccw', 'square-check', 'square', 'list', 'circle-check', 'clock', 'trending-up', 'trending-down', 'scan-text', 'file-spreadsheet', 'shield-check'];
+  'arrow-up', 'arrow-down', 'grip-vertical', 'eye', 'rotate-ccw', 'square-check', 'square', 'list', 'circle-check', 'clock', 'trending-up', 'trending-down', 'scan-text', 'file-spreadsheet', 'shield-check', 'camera', 'monitor', 'power', 'refresh-cw', 'qr-code'];
 function buildIcons() {
   const dir = path.join(ROOT, 'node_modules', 'lucide-static', 'icons');
   const out = {};

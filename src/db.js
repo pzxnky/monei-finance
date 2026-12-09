@@ -67,6 +67,12 @@ const MIGRATIONS = [
     action TEXT NOT NULL, before TEXT, after TEXT, batch TEXT, summary TEXT, undone INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX audit_batch ON audit(batch);
   `,
+  // 2: phone access setting, session device info
+  `
+  ALTER TABLE sessions ADD COLUMN ip TEXT;
+  ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+  INSERT OR IGNORE INTO settings(key, value) VALUES ('phone_access', '0');
+  `,
 ];
 
 function openDb(dataDir) {
@@ -89,7 +95,7 @@ function migrate(db) {
 }
 
 const DEFAULT_SETTINGS = {
-  currency_code: 'PHP', currency_symbol: '₱', locale: 'en-PH', date_order: 'MDY', idle_minutes: '30', default_account_id: '', display_name: '',
+  currency_code: 'PHP', currency_symbol: '₱', locale: 'en-PH', date_order: 'MDY', idle_minutes: '30', default_account_id: '', display_name: '', phone_access: '0',
 };
 
 function seed(db) {

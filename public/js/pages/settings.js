@@ -1,7 +1,7 @@
 import { api, qs, download } from '../api.js';
 import { h, icon, state, money, fmtDate, empty, modal, field, input, toast, errorToast, changed, confirmDialog, accountOptions, categoryOptions, dot, refreshBoot } from '../ui.js';
 
-const TABS = [['general', 'General'], ['categories', 'Categories'], ['rules', 'Auto-categorize'], ['templates', 'Templates'], ['backup', 'Backup & export'], ['security', 'Security'], ['history', 'History'], ['trash', 'Trash']];
+const TABS = [['general', 'General'], ['categories', 'Categories'], ['rules', 'Auto-categorize'], ['templates', 'Templates'], ['backup', 'Backup & export'], ['phone', 'Phone access'], ['security', 'Security'], ['history', 'History'], ['trash', 'Trash']];
 const ICON_CHOICES = ['utensils', 'shopping-basket', 'bus', 'receipt', 'house', 'shopping-bag', 'heart-pulse', 'graduation-cap', 'clapperboard', 'repeat', 'sparkle', 'gift', 'plane', 'badge-percent', 'handshake', 'circle-dashed', 'wallet', 'briefcase', 'store', 'percent', 'undo-2', 'coins', 'smartphone', 'tag', 'credit-card', 'piggy-bank', 'banknote', 'building-2'];
 
 export async function render(view, { params, setTitle }) {
@@ -11,7 +11,7 @@ export async function render(view, { params, setTitle }) {
   const body = h('div');
   view.append(tabs, body);
   const draw = async () => {
-    try { await ({ general, categories, rules, templates, backup, security, history, trash })[tab](body); }
+    try { await ({ general, categories, rules, templates, backup, phone, security, history, trash })[tab](body); }
     catch (e) { body.replaceChildren(h('div', { class: 'callout warn' }, icon('circle-alert'), e.message)); }
   };
   await draw();
@@ -210,13 +210,103 @@ async function security(body) {
       h('div', null, h('button', { class: 'btn', onclick: async () => {
         try { const r = await api.post('/api/auth/recovery', { password: rpw.value }); rpw.value = ''; codeBox.replaceChildren(h('div', { class: 'code-box' }, r.recoveryCode), h('p', { class: 'hint', style: { marginTop: '8px' } }, 'Save this code now. It will not be shown again.')); } catch (e) { errorToast(e); }
       } }, icon('key-round'), 'New recovery code'))),
+    devicesCard(),
     h('div', { class: 'card stack', style: { gridColumn: '1 / -1' } }, h('h2', { style: { fontSize: '15px' } }, 'How your data is protected'),
       h('ul', { class: 'sec', style: { margin: 0, paddingLeft: '18px', lineHeight: '24px' } },
-        h('li', null, 'Monei only listens on 127.0.0.1, so other devices on your network cannot reach it.'),
+        h('li', null, 'Monei only accepts connections from this computer, plus your home network and Tailscale when Phone access is on. Anything else is refused.'),
+        h('li', null, 'Five wrong passwords from one device lock that device out for 15 minutes.'),
         h('li', null, 'Your password and recovery code are stored as scrypt hashes, never as text.'),
         h('li', null, `You are signed out after ${state.settings.idle_minutes} minutes without activity (change it under General).`),
         h('li', null, 'Receipts and screenshots are read on this computer; nothing is sent to the internet.'),
         h('li', null, 'The database file is not encrypted on disk. Protect it with your Windows login, and turn on BitLocker if this PC is shared or portable. Backups can be encrypted.')))));
+}
+
+// ---------- signed-in devices ----------
+function deviceName(ua) {
+  if (!ua) return 'Unknown device';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android phone' : /Windows/.test(ua) ? 'Windows PC' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return br ? `${br} on ${os}` : os;
+}
+function devicesCard() {
+  const list = h('div', { class: 'list' }, h('p', { class: 'hint' }, 'Loading…'));
+  const card = h('div', { class: 'card stack', style: { gridColumn: '1 / -1' } },
+    h('div', { class: 'card-head', style: { marginBottom: 0 } }, h('h2', null, 'Signed-in devices'),
+      h('div', { class: 'right' }, h('button', { class: 'btn sm', onclick: async () => {
+        if (!(await confirmDialog('Sign out every other phone and browser? This one stays signed in.', { confirm: 'Sign out others' }))) return;
+        try { const r = await api.post('/api/sessions/revoke-others'); toast(`Signed out ${r.revoked} other session${r.revoked === 1 ? '' : 's'}`); load(); } catch (e) { errorToast(e); }
+      } }, icon('log-out'), 'Sign out other devices'))), list);
+  async function load() {
+    try {
+      const rows = await api.get('/api/sessions');
+      list.replaceChildren(...rows.map(r => h('div', { class: 'list-row' }, h('span', { class: 'cat-icon' }, icon(/iPhone|Android|iPad/.test(r.user_agent || '') ? 'smartphone' : 'monitor')),
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, deviceName(r.user_agent), r.current ? h('span', { class: 'badge pos', style: { marginLeft: '8px' } }, 'This device') : null),
+          h('div', { class: 'meta' }, `${r.ip || 'unknown address'} · active ${new Date(r.last_seen).toLocaleString()} · signed in ${new Date(r.created_at).toLocaleString()}`)),
+        r.current ? null : h('button', { class: 'btn sm ghost', onclick: async () => { try { await api.del('/api/sessions/' + r.id); toast('Signed out'); load(); } catch (e) { errorToast(e); } } }, 'Sign out'))));
+    } catch (e) { list.replaceChildren(h('p', { class: 'form-error' }, e.message)); }
+  }
+  load();
+  return card;
+}
+
+// ---------- phone access ----------
+async function phone(body) {
+  const st = await api.get('/api/phone-access');
+  const pending = st.enabled !== st.active;
+  const toggle = h('input', { type: 'checkbox', checked: st.enabled, disabled: !st.fromThisPc, 'aria-label': 'Phone access' });
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try {
+      const r = await api.put('/api/phone-access', { enabled: toggle.checked });
+      if (r.applying) { toast(r.enabled ? 'Turning phone access on…' : 'Turning phone access off…'); await new Promise(res => setTimeout(res, 1200)); }
+      else if (r.restartRequired) toast('Saved. Restart Monei Finance to apply it.');
+      await phone(body);
+    } catch (e) { errorToast(e); toggle.checked = !toggle.checked; toggle.disabled = false; }
+  });
+  const status = st.active
+    ? h('span', { class: 'badge pos' }, 'On: phones on your network or Tailscale can open Monei')
+    : h('span', { class: 'badge' }, 'Off: only this computer can open Monei');
+  const fw = st.platform !== 'win32' ? null : h('div', { class: 'card stack' },
+    h('div', { class: 'card-head', style: { marginBottom: 0 } }, h('h2', null, 'Windows Firewall'),
+      h('div', { class: 'right' }, st.firewall === true ? h('span', { class: 'badge pos' }, 'Rule added') : st.firewall === false ? h('span', { class: 'badge warn' }, 'Not set up') : h('span', { class: 'badge' }, 'Unknown'))),
+    h('p', { class: 'sec' }, `Windows blocks phones until a firewall rule allows port ${st.port}. The rule only covers networks marked Private (your home Wi-Fi) and Tailscale, never public Wi-Fi.`),
+    st.fromThisPc ? h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: async () => { try { const r = await api.post('/api/phone-access/firewall', { action: 'add' }); toast(r.message); } catch (e) { errorToast(e); } } }, icon('shield-check'), st.firewall ? 'Add the rule again' : 'Add firewall rule'),
+      st.firewall ? h('button', { class: 'btn ghost', onclick: async () => { try { const r = await api.post('/api/phone-access/firewall', { action: 'remove' }); toast(r.message); } catch (e) { errorToast(e); } } }, 'Remove rule') : null,
+      h('button', { class: 'btn ghost', onclick: () => phone(body) }, icon('refresh-cw'), 'Check again')) : null,
+    h('p', { class: 'hint' }, 'The button opens a Windows permission prompt on this computer. Or run ', h('code', null, 'scripts\\allow-phone-firewall.ps1'), ' with right-click > Run with PowerShell. To undo: ', h('code', null, 'scripts\\remove-phone-firewall.ps1'), '.'));
+  const urls = h('div', { class: 'card stack' },
+    h('div', { class: 'card-head', style: { marginBottom: 0 } }, h('h2', null, 'Open on your phone')),
+    !st.active ? h('div', { class: 'callout' }, icon('info'), 'Turn phone access on first. These addresses work once it is on.') : null,
+    st.addresses.length ? h('div', { class: 'grid cols-2 qr-grid' }, st.addresses.map(a => h('div', { class: 'qr-item' },
+      h('img', { src: a.qr, alt: `QR code for ${a.url}`, width: 168, height: 168, class: 'qr' }),
+      h('div', { class: 'stack', style: { gap: '6px' } },
+        h('strong', null, a.kind === 'tailscale' ? 'Tailscale (works away from home)' : a.likelyVirtual ? 'Virtual adapter (probably not your Wi-Fi)' : 'Same Wi-Fi'),
+        h('code', { class: 'url' }, a.url),
+        h('span', { class: 'hint' }, a.interface),
+        h('button', { class: 'btn sm', onclick: async () => { try { await navigator.clipboard.writeText(a.url); toast('Copied'); } catch { toast(a.url); } } }, icon('copy'), 'Copy')))))
+      : h('p', { class: 'sec' }, 'No network address found. Connect this computer to Wi-Fi or install Tailscale.'),
+    st.addresses.some(a => a.kind === 'tailscale') ? null : h('p', { class: 'hint' }, 'Away from home: install Tailscale on this computer and your phone (same account) and a 100.x address appears here.'),
+    h('p', { class: 'hint' }, 'Scan the code with your phone camera, sign in, then use Share > Add to Home Screen (iPhone) or the menu > Add to Home screen (Android).'));
+  const startup = st.platform !== 'win32' ? null : h('div', { class: 'card stack' },
+    h('div', { class: 'card-head', style: { marginBottom: 0 } }, h('h2', null, 'Start with Windows'),
+      h('div', { class: 'right' }, st.startup ? h('span', { class: 'badge pos' }, 'On') : h('span', { class: 'badge' }, 'Off'))),
+    h('p', { class: 'sec' }, 'Runs Monei in the background when you sign in, so your phone can reach it without opening anything on the PC. Logs go to data\\logs. No administrator rights needed.'),
+    st.fromThisPc ? h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      try { const r = await api.post('/api/startup', { action: st.startup ? 'remove' : 'install' }); toast(r.installed ? 'Monei will start with Windows' : 'Monei will no longer start with Windows'); await phone(body); } catch (ex) { errorToast(ex); }
+    } }, icon('power'), st.startup ? 'Turn off' : 'Turn on')) : null);
+  body.replaceChildren(h('div', { class: 'stack' },
+    h('div', { class: 'card stack' },
+      h('div', { class: 'row', style: { justifyContent: 'space-between', flexWrap: 'nowrap', alignItems: 'flex-start' } },
+        h('div', { class: 'stack', style: { gap: '6px' } }, h('h2', { style: { fontSize: '15px' } }, 'Phone access'),
+          h('p', { class: 'sec' }, 'Use Monei from your phone while everything stays on this computer. Only devices on your home network or your Tailscale network are accepted; the internet cannot reach it.')),
+        h('label', { class: 'switch' }, toggle, h('span', { class: 'slider' }))),
+      h('div', { class: 'row' }, status, pending ? h('span', { class: 'badge warn' }, 'Restart Monei Finance to apply') : null),
+      !st.fromThisPc ? h('p', { class: 'hint' }, 'This can only be changed on the computer running Monei.') : null,
+      h('p', { class: 'hint' }, 'Turning it on or off takes effect right away (the app briefly reconnects). Phones use plain http on your home network; over Tailscale the link is encrypted. Never forward this port on your router.')),
+    h('div', { class: 'grid cols-2' }, urls, h('div', { class: 'stack' }, fw, startup)),
+    h('div', { class: 'grid cols-2' }, devicesCard())));
 }
 
 // ---------- history ----------
