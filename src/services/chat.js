@@ -11,9 +11,14 @@ const { bad, HttpError } = require('./validate');
 const PROVIDERS = [{ name: 'local', parse: parseCommand }];
 
 const WRITE_INTENTS = new Set(['add_transaction', 'transfer', 'loan_payment', 'set_budget', 'delete_last', 'undo']);
+const DOC_INTENTS = new Set(['doc_edit', 'doc_file', 'doc_import', 'doc_open']);
+const C = require('../lib/docclassify');
 
 class Chat {
-  constructor({ ledger, finance, repo }) { this.ledger = ledger; this.finance = finance; this.repo = repo; }
+  constructor(deps) {
+    this.ledger = deps.ledger; this.finance = deps.finance; this.repo = deps.repo;
+    Object.defineProperty(this, 'documents', { get: () => deps.documents }); // created after the chat service
+  }
 
   money(c) { return formatCents(c, { symbol: this.ledger.settings().currency_symbol || '₱' }); }
   dateLabel(iso) { const t = D.todayISO(); if (iso === t) return 'today'; if (iso === D.addDays(t, -1)) return 'yesterday'; return D.formatDate(iso, 'ddd, MMM D, YYYY'); }
@@ -40,10 +45,11 @@ class Chat {
   }
 
   /** Turn text into an answer (reads) or a confirmation card (writes). Nothing is written here. */
-  plan(text, today = D.todayISO()) {
+  async plan(text, today = D.todayISO()) {
     if (typeof text !== 'string' || !text.trim()) throw bad('Type a command');
     if (text.length > 500) throw bad('That message is too long');
     const intent = this.parse(text, today);
+    if (DOC_INTENTS.has(intent.intent)) return this.docPlan(intent, today);
     if (WRITE_INTENTS.has(intent.intent)) return this.confirmCard(intent);
     return this.answer(intent, today);
   }
@@ -92,7 +98,16 @@ class Chat {
   }
 
   /** Apply a confirmed action. Everything is re-validated by the finance layer. */
-  execute(action, ctx) {
+  async execute(action, ctx) {
+    if (action && action.intent === 'doc_edit') {
+      const r = await this.documents.applyAction(Number(action.document_id), action.action, action.opts || {}, action.base_version, ctx);
+      const d = this.documents.get(Number(action.document_id));
+      return { kind: 'done', text: `Saved as version ${r.version.version_no} of ${d.title}. ${r.summary}.`, batch: r.batch, link: `#/documents/${d.id}` };
+    }
+    if (action && action.intent === 'doc_file') {
+      const r = await this.documents.fileAll(null, ctx);
+      return { kind: 'done', text: `Filed ${r.moves.length} document${r.moves.length === 1 ? '' : 's'}.`, batch: r.batch, link: '#/documents' };
+    }
     if (!action || !WRITE_INTENTS.has(action.intent)) throw bad('Unknown action');
     switch (action.intent) {
       case 'add_transaction': {
@@ -125,6 +140,63 @@ class Chat {
       }
     }
     throw new HttpError(400, 'Unknown action');
+  }
+
+  /** Find the document a chat command refers to. */
+  resolveDoc(ref = {}, opts = {}) { return this.resolveDocs(ref, opts)[0] || null; }
+
+  /** Candidate documents, best first. */
+  resolveDocs(ref = {}, { editable = false } = {}) {
+    let docs = this.repo.db.prepare('SELECT id, title, original_name, kind, class, period, created_at, updated_at FROM documents WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC').all().map(r => ({ ...r }));
+    if (editable) docs = docs.filter(d => d.kind === 'docx');
+    if (!docs.length) return [];
+    if (ref.name) {
+      const n = ref.name.toLowerCase();
+      const hit = docs.filter(d => n.endsWith(d.original_name.toLowerCase()) || n.endsWith(d.title.toLowerCase()))
+        .concat(docs.filter(d => d.original_name.toLowerCase().includes(n.split(/\s+/).pop().replace(/\.[a-z]+$/, ''))));
+      if (hit.length) return [...new Set(hit)];
+    }
+    let c = docs;
+    if (ref.class) c = c.filter(d => d.class === ref.class);
+    if (ref.period) c = c.filter(d => d.period === ref.period || (d.period || '').startsWith(ref.period.slice(0, 4)) && d.period && d.period.length === 4);
+    if (c.length) return c;
+    if (ref.latest || (!ref.class && !ref.period && !ref.name)) return docs;
+    return [];
+  }
+
+  async docPlan(it, today) {
+    const what = [it.ref?.name, it.ref?.class && C.CLASSES[it.ref.class], it.ref?.period && C.periodLabel(it.ref.period)].filter(Boolean).join(', ');
+    if (it.intent === 'doc_file') {
+      const r = await this.documents.fileAll(null, {}, { dryRun: true });
+      if (!r.moves.length) return { kind: 'answer', text: 'All documents are already filed.', link: '#/documents' };
+      return { kind: 'confirm', title: 'File documents', rows: [['Documents', String(r.moves.length)], ...r.moves.slice(0, 5).map(m => [m.title.slice(0, 40), m.to])], action: { intent: 'doc_file' } };
+    }
+    const candidates = this.resolveDocs(it.ref, { editable: it.intent === 'doc_edit' });
+    let d = candidates[0] || null;
+    if (!d) return { kind: 'answer', text: `I could not find ${what ? 'a document for ' + what : 'that document'}. Upload it under Documents first.`, link: '#/documents' };
+    if (it.intent === 'doc_open') return { kind: 'answer', text: `${d.title} (${C.CLASSES[d.class]}, ${C.periodLabel(d.period)}).`, link: `#/documents/${d.id}` };
+    if (it.intent === 'doc_import') {
+      const det = await this.documents.detail(d.id);
+      if (!det.sources.length) return { kind: 'answer', text: `I found no dates and amounts in ${d.title}.`, link: `#/documents/${d.id}` };
+      const n = det.sources.reduce((s, x) => s + x.rows, 0);
+      return { kind: 'answer', text: `${d.title} has ${n} row${n === 1 ? '' : 's'} with amounts. Review them before they are saved${it.type ? ` (only ${it.type === 'expense' ? 'expenses' : 'income'} are ticked)` : ''}.`, link: `#/documents/${d.id}?import=${encodeURIComponent(det.sources[0].id)}${it.type ? '&type=' + it.type : ''}` };
+    }
+    const opts = {};
+    if (it.by) opts.by = it.by;
+    if (it.dir) opts.dir = it.dir;
+    if (it.mode) opts.mode = it.mode;
+    if (it.range) { opts.from = it.range.from; opts.to = it.range.to; }
+    let p, firstError = null;
+    // several documents can match ("my November doc"): use the first one the edit applies to
+    for (const cand of candidates.slice(0, 10)) {
+      try { p = await this.documents.preview(cand.id, it.action, opts); d = cand; break; } catch (e) { if (!firstError) firstError = `${cand.title}: ${e.message}`; }
+    }
+    if (!p) return { kind: 'answer', text: firstError || 'That document cannot be edited.', link: `#/documents/${d.id}` };
+    if (!p.changed) return { kind: 'answer', text: `${d.title}: nothing to change. ${p.summary}.`, link: `#/documents/${d.id}` };
+    const rows = [['Document', d.title], ['Change', p.summary]];
+    for (const t of p.tables) for (const ch of (t.changes || []).filter(c => c.before != null && c.after != null).slice(0, 3)) rows.push([String(ch.label || `Row ${ch.row + 1}`).slice(0, 30), `${ch.before || '—'} → ${ch.after}`]);
+    rows.push(['Saved as', 'A new version (the old one is kept)']);
+    return { kind: 'confirm', title: 'Edit document', rows, link: `#/documents/${d.id}`, action: { intent: 'doc_edit', document_id: d.id, action: it.action, opts, base_version: p.base_version } };
   }
 
   answer(it, today) {

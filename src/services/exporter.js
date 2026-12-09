@@ -247,7 +247,7 @@ async function templatePDF(txns, cfg, symbol, title) {
 
 // ---------- full backup ----------
 
-const BACKUP_TABLES = ['settings', 'accounts', 'categories', 'attachments', 'income_sources', 'loans', 'loan_payments', 'recurring', 'transactions', 'rules', 'budgets', 'goals', 'goal_contributions', 'templates', 'import_mappings', 'audit'];
+const BACKUP_TABLES = ['settings', 'accounts', 'categories', 'attachments', 'income_sources', 'loans', 'loan_payments', 'recurring', 'transactions', 'rules', 'budgets', 'goals', 'goal_contributions', 'templates', 'import_mappings', 'documents', 'document_versions', 'doc_rules', 'audit'];
 
 function exportAll(db, dataDir, { includeFiles = true } = {}) {
   const tables = {};
@@ -256,6 +256,10 @@ function exportAll(db, dataDir, { includeFiles = true } = {}) {
   if (includeFiles) for (const a of tables.attachments) {
     const p = path.join(dataDir, 'uploads', a.stored_name);
     if (fs.existsSync(p)) files[a.stored_name] = fs.readFileSync(p).toString('base64');
+  }
+  if (includeFiles) for (const v of tables.document_versions || []) {
+    const p = path.join(dataDir, 'documents', v.stored_name);
+    if (fs.existsSync(p)) files['documents/' + v.stored_name] = fs.readFileSync(p).toString('base64');
   }
   return { app: 'monei-finance', format: 1, schema_version: db.prepare('PRAGMA user_version').get().user_version, exported_at: new Date().toISOString(), tables, files };
 }
@@ -280,7 +284,9 @@ function importAll(db, dataDir, data) {
     if (fk.length) throw bad(`Backup has ${fk.length} broken references`);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
+  fs.mkdirSync(path.join(dataDir, 'documents'), { recursive: true });
   for (const [name, b64] of Object.entries(data.files || {})) {
+    if (/^documents\/[a-f0-9]{32}\.(docx|xlsx|csv|pdf|txt)$/.test(name)) { fs.writeFileSync(path.join(dataDir, name), Buffer.from(b64, 'base64')); continue; }
     if (!/^[a-f0-9]{32}\.[a-z0-9]{2,5}$/.test(name)) continue;
     fs.writeFileSync(path.join(dataDir, 'uploads', name), Buffer.from(b64, 'base64'));
   }

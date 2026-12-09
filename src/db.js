@@ -73,6 +73,22 @@ const MIGRATIONS = [
   ALTER TABLE sessions ADD COLUMN user_agent TEXT;
   INSERT OR IGNORE INTO settings(key, value) VALUES ('phone_access', '0');
   `,
+  // 3: documents
+  `
+  CREATE TABLE documents (id INTEGER PRIMARY KEY, title TEXT NOT NULL, original_name TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('docx','xlsx','csv','pdf','txt')),
+    size INTEGER NOT NULL DEFAULT 0, class TEXT NOT NULL DEFAULT 'other', class_source TEXT NOT NULL DEFAULT 'auto', confidence REAL, period TEXT, period_source TEXT NOT NULL DEFAULT 'auto',
+    folder TEXT, folder_source TEXT NOT NULL DEFAULT 'auto', tags TEXT, text TEXT, current_version INTEGER, filed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE TABLE document_versions (id INTEGER PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id), version_no INTEGER NOT NULL, stored_name TEXT NOT NULL UNIQUE,
+    size INTEGER NOT NULL, sha256 TEXT, note TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE INDEX docver_doc ON document_versions(document_id);
+  CREATE TABLE doc_rules (id INTEGER PRIMARY KEY, pattern TEXT NOT NULL, class TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'learned', hits INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  ALTER TABLE transactions ADD COLUMN document_id INTEGER REFERENCES documents(id);
+  ALTER TABLE transactions ADD COLUMN document_ref TEXT;
+  CREATE INDEX tx_document ON transactions(document_id);
+  `,
 ];
 
 function openDb(dataDir) {

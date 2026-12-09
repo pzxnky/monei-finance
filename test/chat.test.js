@@ -129,3 +129,23 @@ test('undo, delete, help, unknown', () => {
   assert.ok(u.examples.length >= 5);
   assert.equal(P('').intent, 'empty');
 });
+
+test('document commands', () => {
+  like('sort my November doc by date', { intent: 'doc_edit', action: 'sort', by: 'date', dir: 'asc', ref: { period: '2026-11' } });
+  like('sort the november expenses doc by amount, biggest first', { intent: 'doc_edit', action: 'sort', by: 'amount', dir: 'desc' });
+  like('fix the totals in budget.docx', { intent: 'doc_edit', action: 'totals' });
+  like('recalculate the subtotals in my budget doc', { intent: 'doc_edit', action: 'totals', ref: { class: 'budget' } });
+  like('group my statement doc by category', { intent: 'doc_edit', action: 'group', by: 'category', ref: { class: 'statement' } });
+  like('organize the allowance log by month', { intent: 'doc_edit', action: 'group', by: 'month', ref: { class: 'allowance' } });
+  like('clean up Allowance log.docx', { intent: 'doc_edit', action: 'clean' });
+  like('format the dates in my november doc', { intent: 'doc_edit', action: 'format' });
+  like('update my allowance log with this week', { intent: 'doc_edit', action: 'update', mode: 'append', ref: { class: 'allowance' }, range: { from: '2026-12-07', to: '2026-12-13', label: 'this week' } });
+  like('import the expenses from the doc I just uploaded', { intent: 'doc_import', type: 'expense', ref: { latest: true } });
+  like('import my november statement doc', { intent: 'doc_import', type: null, ref: { class: 'statement', period: '2026-11' } });
+  like('file my documents', { intent: 'doc_file' });
+  like('organize my documents', { intent: 'doc_file' });
+  // money commands are not mistaken for document commands
+  like('make my November statement as a spreadsheet', { intent: 'statement' });
+  like('set food budget 5000', { intent: 'set_budget' });
+  like('load 99 via gcash', { intent: 'add_transaction', amount: 9900 });
+});

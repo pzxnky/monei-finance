@@ -222,6 +222,9 @@ function parseCommand(text, ctx) {
     return { intent: 'delete_last' };
   if (/^(help|commands|what can you do|examples|how does this work|\?|hi|hello|hey)$/.test(s)) return { intent: 'help' };
 
+  const docIntent = parseDocCommand(s, original, today);
+  if (docIntent) return docIntent;
+
   // statements / exports
   if (/\b(statement|report)\b/.test(s) && /\b(make|generate|create|export|download|give|build|prepare|get)\b|\bas (a |an )?(spreadsheet|excel|sheet|doc|docx|word|pdf|document)\b/.test(s)) {
     let format = 'xlsx';
@@ -415,10 +418,54 @@ function parseQuery(s, ctx) {
   return null;
 }
 
+// ---------- documents ----------
+const DOC_WORDS = /\b(docs?|documents?|docx|log|files?|sheet|paper)\b|\.(docx|xlsx|csv|pdf|txt)\b/;
+const DOC_CLASSES = [['allowance', /\b(allowance|baon)\b/], ['budget', /\bbudget\b/], ['statement', /\bstatement\b/], ['receipt', /\breceipts?\b/], ['loan', /\b(loan|iou|utang)\b/], ['notes', /\bnotes\b/]];
+
+/** Which document a command means: by file name, month, type, or "the one I just uploaded". */
+function docRef(s, original, today) {
+  const ref = {};
+  const f = /([\w][\w .()-]*?\.(docx|xlsx|csv|pdf|txt))\b/i.exec(original);
+  if (f) ref.name = f[1].trim().replace(/^(in|from|on|of|my|the)\s+/i, '');
+  if (/\b(just|last|latest|recent(ly)?|newest)\b.*\b(upload(ed)?|added|doc|document|file)\b|\bthis (doc|document|file)\b/.test(s)) ref.latest = true;
+  for (const [cls, re] of DOC_CLASSES) if (re.test(s.replace(/\.(docx|xlsx|csv|pdf|txt)\b/, ''))) { ref.class = cls; break; }
+  const m = new RegExp('\\b' + MONTH_RE + '( (\\d{4}))?\\b').exec(s);
+  if (m && !/\bmay i\b/.test(s)) {
+    const mo = D.monthIndexFromName(m[1]);
+    let y = m[3] ? Number(m[3]) : Number(today.slice(0, 4));
+    if (!m[3] && D.ymd(y, mo, 1) > today) y -= 1;
+    ref.period = `${y}-${D.pad(mo)}`;
+  }
+  return ref;
+}
+
+function parseDocCommand(s, original, today) {
+  if (/^(file|organi[sz]e|sort|arrange)( all)? (my |the )?(documents|docs|files)( into folders)?$/.test(s) || /\bfile (my |the )?(documents|docs|files)\b|\bauto[- ]?file\b/.test(s)) return { intent: 'doc_file' };
+  if (!DOC_WORDS.test(s) && !/\.(docx|xlsx|csv|pdf|txt)\b/i.test(original)) return null;
+  const ref = docRef(s, original, today);
+  if (/\bimport\b|\bget (the )?(expenses|income|transactions|rows|amounts)\b|\bread (the )?(money|amounts)\b/.test(s)) {
+    const type = /\bexpenses?|spending\b/.test(s) ? 'expense' : /\bincome|allowance received\b/.test(s) ? 'income' : null;
+    return { intent: 'doc_import', ref, type };
+  }
+  const by = /\bby (amount|price|cost|value)\b/.test(s) ? 'amount' : /\bby (category|categories|type)\b/.test(s) ? 'category' : /\bby (name|description|merchant)\b/.test(s) ? 'description' : 'date';
+  const dir = /\b(newest|latest|largest|biggest|highest|descending|desc)\b/.test(s) ? 'desc' : 'asc';
+  if (/\b(update|refresh|sync|fill)\b/.test(s)) {
+    const r = extractRange(s, today);
+    return { intent: 'doc_edit', action: 'update', ref, range: r.range, mode: /\breplace\b|\bstart over\b/.test(s) ? 'replace' : 'append' };
+  }
+  if (/\b(total|totals|subtotals?|sum|sums)\b/.test(s) && /\b(fix|recalc(ulate)?|check|correct|update|redo|compute)\b/.test(s)) return { intent: 'doc_edit', action: 'totals', ref };
+  if (/\b(group|organi[sz]e)\b/.test(s)) return { intent: 'doc_edit', action: 'group', by: /\bcategor/.test(s) ? 'category' : 'month', ref };
+  if (/\bsort\b|\border\b|\barrange\b/.test(s)) return { intent: 'doc_edit', action: 'sort', by, dir, ref };
+  if (/\bclean( ?up)?\b|\btidy\b|\bcleaned\b/.test(s)) return { intent: 'doc_edit', action: 'clean', ref };
+  if (/\bformat\b|\bfix (the )?(dates|amounts|money|peso)/.test(s)) return { intent: 'doc_edit', action: 'format', ref };
+  if (/\bopen|show\b/.test(s)) return { intent: 'doc_open', ref };
+  return null;
+}
+
 const EXAMPLES = [
   'add 250 lunch yesterday from GCash', 'I got paid 30000 salary', 'received 2000 allowance', 'transfer 1000 from BPI to GCash',
   'how much did I spend on food this month?', "what's my balance?", 'how much allowance is left?', 'show loans',
-  'paid 2000 to John\'s loan', 'set food budget 5000', 'make my November statement as a spreadsheet', 'undo',
+  'paid 2000 to John\'s loan', 'set food budget 5000', 'make my November statement as a spreadsheet', 'sort my November doc by date', 'fix the totals in budget.docx', 'file my documents', 'undo',
 ];
 
 function unknown(text, reason) {

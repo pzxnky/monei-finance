@@ -7,9 +7,10 @@ const ENTITIES = Object.keys(SCHEMAS);
 const LABELS = {
   accounts: 'account', categories: 'category', income_sources: 'income source', loans: 'loan', loan_payments: 'loan payment',
   recurring: 'recurring item', transactions: 'transaction', rules: 'rule', budgets: 'budget', goals: 'goal',
-  goal_contributions: 'goal contribution', templates: 'template', import_mappings: 'import mapping',
+  goal_contributions: 'goal contribution', templates: 'template', import_mappings: 'import mapping', documents: 'document', document_versions: 'document version', doc_rules: 'document rule',
 };
 
+const OMITTED = '[long text not stored in history]';
 function now() { return new Date().toISOString(); }
 function newBatch() { return crypto.randomBytes(8).toString('hex'); }
 
@@ -50,6 +51,9 @@ class Repo {
   }
 
   audit(ctx, entity, id, action, before, after, summary) {
+    // keep the log small: long document text is not copied into every history entry
+    const slim = (o) => (o && typeof o.text === 'string' && o.text.length > 2000 ? { ...o, text: OMITTED } : o);
+    before = slim(before); after = slim(after);
     this.db.prepare('INSERT INTO audit(username, entity, entity_id, action, before, after, batch, summary) VALUES (?,?,?,?,?,?,?,?)')
       .run(ctx.username || null, entity, id, action, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, ctx.batch || null, summary || ctx.summary || null);
   }
@@ -140,7 +144,7 @@ class Repo {
         } else if (a.action === 'delete') {
           this.db.prepare(`UPDATE ${a.entity} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(ts, a.entity_id);
         } else if (a.action === 'update') {
-          const cols = Object.keys(before).filter(c => c !== 'updated_at');
+          const cols = Object.keys(before).filter(c => c !== 'updated_at' && before[c] !== OMITTED);
           if (cols.length) this.db.prepare(`UPDATE ${a.entity} SET ${cols.map(c => c + ' = ?').join(', ')}, updated_at = ? WHERE id = ?`).run(...cols.map(c => before[c]), ts, a.entity_id);
         }
         const now2 = this.db.prepare(`SELECT * FROM ${a.entity} WHERE id = ?`).get(a.entity_id);

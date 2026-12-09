@@ -75,6 +75,7 @@ class Ledger {
     if (f.source) { where.push('t.source = ?'); args.push(f.source); }
     if (f.loan_id) { where.push('t.loan_id = ?'); args.push(+f.loan_id); }
     if (f.income_source_id) { where.push('t.income_source_id = ?'); args.push(+f.income_source_id); }
+    if (f.document_id) { where.push('t.document_id = ?'); args.push(+f.document_id); }
     if (f.ids) { const ids = [].concat(f.ids).map(Number); where.push(`t.id IN (${ids.map(() => '?').join(',') || 'NULL'})`); args.push(...ids); }
     if (f.q) {
       const q = '%' + String(f.q).toLowerCase().replace(/[%_\\]/g, m => '\\' + m) + '%';
@@ -95,7 +96,7 @@ class Ledger {
     const limit = Math.min(Math.max(Number(f.limit) || 100, 1), 10000);
     const offset = Math.max(Number(f.offset) || 0, 0);
     const rows = this.db.prepare(`SELECT t.*, a.name AS account_name, a2.name AS to_account_name, c.name AS category_name, c.color AS category_color, c.icon AS category_icon,
-      s.name AS income_source_name, l.name AS loan_name ${base} ORDER BY ${sortCol} ${dir}, t.id ${dir} LIMIT ? OFFSET ?`).all(...args, limit, offset).map(r => ({ ...r }));
+      s.name AS income_source_name, l.name AS loan_name, (SELECT title FROM documents dd WHERE dd.id = t.document_id) AS document_title ${base} ORDER BY ${sortCol} ${dir}, t.id ${dir} LIMIT ? OFFSET ?`).all(...args, limit, offset).map(r => ({ ...r }));
     if (f.account_id && !f.deleted) {
       const acc = this.db.prepare('SELECT opening_balance FROM accounts WHERE id = ?').get(+f.account_id);
       const all = this.rawTransactions({ accountIds: [+f.account_id] });
@@ -313,6 +314,7 @@ class Ledger {
     q('income_sources', 'Income source', 'SELECT id, deleted_at, name FROM income_sources WHERE deleted_at IS NOT NULL');
     q('rules', 'Rule', 'SELECT id, deleted_at, pattern AS name FROM rules WHERE deleted_at IS NOT NULL');
     q('templates', 'Template', 'SELECT id, deleted_at, name FROM templates WHERE deleted_at IS NOT NULL');
+    q('documents', 'Document', 'SELECT id, deleted_at, title AS name FROM documents WHERE deleted_at IS NOT NULL');
     q('import_mappings', 'Import mapping', 'SELECT id, deleted_at, name FROM import_mappings WHERE deleted_at IS NOT NULL');
     return out.sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
   }

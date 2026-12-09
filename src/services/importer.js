@@ -206,4 +206,4 @@ class UploadStore {
   gc() { const now = Date.now(); for (const [k, e] of this.map) if (now - e.t > 3600 * 1000) this.map.delete(k); }
 }
 
-module.exports = { parseFile, pdfToTable, guessHeaderRow, headersOf, signature, guessMapping, applyMapping, UploadStore, readXlsx };
+module.exports = { pdfLines, parseFile, pdfToTable, guessHeaderRow, headersOf, signature, guessMapping, applyMapping, UploadStore, readXlsx };

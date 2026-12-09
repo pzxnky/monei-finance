@@ -23,6 +23,7 @@ const { formatCents } = require('./lib/money');
 const NET = require('./lib/netallow');
 const QRCode = require('qrcode');
 const SYS = require('./services/system');
+const { Documents, KINDS: DOC_KINDS } = require('./services/documents');
 
 const ROOT = path.join(__dirname, '..');
 const COOKIE = 'monei_sid';
@@ -33,9 +34,11 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const ledger = new Ledger(db);
   const finance = new Finance(repo, ledger);
   const auth = new Auth(db, ledger);
-  const chat = new Chat({ ledger, finance, repo });
+  let documents = null;
+  const chat = new Chat({ ledger, finance, repo, get documents() { return documents; } });
   const ocr = new OCR(dataDir);
   const uploads = new importer.UploadStore();
+  documents = new Documents({ db, repo, ledger, finance, dataDir });
   const hosts = new Set(allowedHosts || []); // extra Host values (tests)
   // network.active: whether the server currently listens on all interfaces (phone access applied)
   const network = { port, active: !!phoneAccessActive };
@@ -501,9 +504,10 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
     res.json({ headers: importer.headersOf(table, req.body.config?.header_row ?? -1), rows, counts: { total: rows.length, errors: rows.filter(r => r.errors.length).length, duplicates: rows.filter(r => r.duplicate).length } });
   }));
   app.post('/api/import/commit', wrap((req, res) => {
-    const { table, filename } = uploads.get(req.body.upload_id);
+    const { table, filename, doc } = uploads.get(req.body.upload_id);
     const config = req.body.config || {};
     const rows = importer.applyMapping(table, config, importEnv());
+    const allowanceSrc = ledger.primaryAllowance();
     const include = new Set((req.body.include || []).map(Number));
     const overrides = req.body.overrides || {};
     const ctx = finance.ctx({ ...actx(req), summary: `Imported ${filename}` });
@@ -511,9 +515,16 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
     let created = 0;
     repo.tx(() => {
       for (const r of rows) {
-        if (!include.has(r.index) || r.errors.length) continue;
+        if (!include.has(r.index)) continue;
+        // edits made in the review screen (date, description, amount, type, category, account)
         const o = overrides[r.index] || {};
-        finance.createTransaction({ date: r.date, type: r.type, amount: r.amount, account_id: r.account_id, category_id: o.category_id ?? r.category_id, merchant: r.merchant, notes: r.notes, tags: r.tags, source: 'import', import_batch: batchTag }, ctx);
+        const t = { date: o.date ?? r.date, type: o.type ?? r.type, amount: o.amount ?? r.amount, account_id: o.account_id ?? r.account_id, category_id: o.category_id ?? r.category_id, merchant: o.merchant ?? r.merchant };
+        if (!t.date || t.amount == null) throw bad(`Row ${r.index + 1}: ${r.errors.join('; ') || 'missing date or amount'}`);
+        if (o.type && o.type !== r.type && o.category_id == null) t.category_id = null; // pick a category of the new kind
+        const text = [t.merchant, r.notes, (table.rows[r.index] || []).join(' ')].join(' ');
+        const income_source_id = t.type === 'income' && allowanceSrc && /\b(allowance|baon)\b/i.test(text) ? allowanceSrc.id : null;
+        finance.createTransaction({ ...t, notes: r.notes, tags: r.tags, income_source_id, source: doc ? 'document' : 'import', import_batch: batchTag,
+          document_id: doc ? doc.id : null, document_ref: doc && doc.refs ? doc.refs[r.index] || null : null }, ctx);
         created++;
       }
       if (req.body.save_mapping && req.body.save_mapping.name) {
@@ -527,12 +538,47 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
     uploads.drop(req.body.upload_id);
     res.json({ created, batch: ctx.batch });
   }));
+  // documents
+  app.get('/api/documents', wrap((req, res) => res.json(documents.list(req.query))));
+  app.get('/api/documents/meta', wrap((req, res) => res.json(documents.folders())));
+  app.post('/api/documents', upload.single('file'), wrap(async (req, res) => {
+    if (!req.file) throw bad('Choose a file');
+    const name = Buffer.from(req.file.originalname || 'document', 'latin1').toString('utf8');
+    res.json(await documents.upload(req.file.buffer, /[\uFFFD]/.test(name) ? req.file.originalname : name, actx(req)));
+  }));
+  app.post('/api/documents/file', wrap(async (req, res) => res.json(await documents.fileAll(Array.isArray(req.body.ids) ? req.body.ids.map(Number) : null, actx(req), { dryRun: !!req.body.dryRun }))));
+  app.get('/api/documents/:id', wrap(async (req, res) => res.json(await documents.detail(+req.params.id))));
+  app.put('/api/documents/:id', wrap((req, res) => res.json(documents.override(+req.params.id, req.body || {}, actx(req)))));
+  app.delete('/api/documents/:id', wrap((req, res) => { const c = finance.ctx(actx(req)); documents.get(+req.params.id); repo.remove('documents', +req.params.id, { ...c, summary: 'Deleted document' }); res.json({ ok: true, batch: c.batch }); }));
+  function sendVersion(res, d, v) {
+    const ext = d.kind; const base = d.original_name.replace(/\.[^.]+$/, '');
+    const name = v.version_no === 1 ? d.original_name : `${base} (v${v.version_no}).${ext}`;
+    res.set({ 'Content-Type': DOC_KINDS[d.kind], 'Content-Disposition': `attachment; filename="${name.replace(/[^\w .()-]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store' });
+    res.send(documents.fileOf(v));
+  }
+  app.get('/api/documents/:id/download', wrap((req, res) => { const d = documents.get(+req.params.id); sendVersion(res, d, documents.current(d)); }));
+  app.get('/api/documents/:id/versions/:vid/download', wrap((req, res) => { const d = documents.get(+req.params.id); sendVersion(res, d, documents.version(d.id, +req.params.vid)); }));
+  app.post('/api/documents/:id/versions/:vid/restore', wrap(async (req, res) => res.json(await documents.restore(+req.params.id, +req.params.vid, actx(req)))));
+  app.put('/api/documents/:id/content', wrap(async (req, res) => res.json(await documents.saveEdits(+req.params.id, req.body || {}, actx(req)))));
+  app.post('/api/documents/:id/actions/preview', wrap(async (req, res) => { const { action, ...opts } = req.body || {}; res.json(await documents.preview(+req.params.id, action, opts)); }));
+  app.post('/api/documents/:id/actions/apply', wrap(async (req, res) => { const { action, base_version, ...opts } = req.body || {}; res.json(await documents.applyAction(+req.params.id, action, opts, base_version, actx(req))); }));
+  app.post('/api/documents/:id/extract', wrap(async (req, res) => {
+    const x = await documents.extract(+req.params.id, req.body.source, uploads);
+    const headers = importer.headersOf(x.table, 0);
+    const sig = importer.signature(headers);
+    const mappings = repo.list('import_mappings').map(m => ({ ...m, config: JSON.parse(m.config) }));
+    const saved = mappings.find(m => m.signature === sig);
+    const config = saved ? { ...saved.config, header_row: 0 } : { ...x.defaultConfig };
+    if (!config.default_account_id) config.default_account_id = finance.defaultAccountId();
+    res.json({ upload_id: x.upload_id, kind: 'document', filename: documents.get(+req.params.id).original_name, headers, rows: x.table.rows.slice(0, 200), total_rows: x.table.rows.length, config,
+      matched_mapping: saved ? { id: saved.id, name: saved.name } : null, mappings: mappings.map(m => ({ id: m.id, name: m.name, config: m.config })), source: x.source, sources: x.sources, document_id: +req.params.id });
+  }));
   app.get('/api/import-mappings', (req, res) => res.json(repo.list('import_mappings').map(m => ({ ...m, config: JSON.parse(m.config) }))));
   app.delete('/api/import-mappings/:id', wrap((req, res) => { const c = finance.ctx(actx(req)); repo.remove('import_mappings', +req.params.id, c); res.json({ ok: true, batch: c.batch }); }));
 
   // chat
-  app.post('/api/chat', wrap((req, res) => res.json(chat.plan(req.body.text))));
-  app.post('/api/chat/execute', wrap((req, res) => res.json(chat.execute(req.body.action, actx(req)))));
+  app.post('/api/chat', wrap(async (req, res) => res.json(await chat.plan(req.body.text))));
+  app.post('/api/chat/execute', wrap(async (req, res) => res.json(await chat.execute(req.body.action, actx(req)))));
 
   // undo, history, trash
   app.post('/api/undo', wrap((req, res) => res.json(req.body.batch ? repo.undoBatch(String(req.body.batch), actx(req)) : repo.undoLast(actx(req)))));
@@ -577,7 +623,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const timer = setInterval(() => { try { auth.purgeExpired(); } catch { /* ignore */ } }, 10 * 60 * 1000);
   timer.unref();
 
-  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, network, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
+  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, network, documents, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
 }
 
 const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 'piggy-bank', 'target', 'chart-column', 'file-up', 'settings', 'history', 'trash-2', 'calendar-clock',

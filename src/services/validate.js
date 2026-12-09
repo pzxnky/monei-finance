@@ -60,6 +60,7 @@ const SCHEMAS = {
     account_id: T.fk('accounts', { required: true }), to_account_id: T.fk('accounts'), category_id: T.fk('categories'), merchant: T.text({ max: 120 }),
     notes: T.text({ max: 4000 }), tags: T.tags(), attachment_id: T.fk('attachments', { noDeleted: true }), loan_id: T.fk('loans'), loan_payment_id: T.int(),
     recurring_id: T.int(), income_source_id: T.fk('income_sources'), source: T.text({ default: 'manual', max: 20 }), import_batch: T.text({ max: 60 }),
+    document_id: T.fk('documents'), document_ref: T.text({ max: 80 }),
   },
   rules: {
     pattern: T.text({ required: true, max: 80 }), category_id: T.fk('categories', { required: true }), source: T.enum(['user', 'learned', 'default'], { default: 'user' }),
@@ -72,6 +73,18 @@ const SCHEMAS = {
   },
   goal_contributions: { goal_id: T.fk('goals', { required: true }), date: T.date({ required: true }), amount: T.cents({ required: true, allowNegative: true, nonZero: true }), notes: T.text({ max: 500 }) },
   templates: { name: T.text({ required: true, max: 80 }), config: T.json({ required: true }) },
+  documents: {
+    title: T.text({ required: true, max: 200 }), original_name: T.text({ required: true, max: 200 }), kind: T.enum(['docx', 'xlsx', 'csv', 'pdf', 'txt'], { required: true }),
+    size: T.int({ default: 0 }), class: T.enum(['statement', 'receipt', 'budget', 'loan', 'allowance', 'notes', 'other'], { default: 'other' }),
+    class_source: T.enum(['auto', 'rule', 'owner'], { default: 'auto' }), confidence: T.real({ min: 0, max: 1 }), period: T.text({ max: 7 }),
+    period_source: T.enum(['auto', 'owner'], { default: 'auto' }), folder: T.text({ max: 120 }), folder_source: T.enum(['auto', 'owner'], { default: 'auto' }),
+    tags: T.tags(), text: T.text({ max: 1000000 }), current_version: T.int(), filed_at: T.text({ max: 40 }),
+  },
+  document_versions: {
+    document_id: T.fk('documents', { required: true }), version_no: T.int({ required: true, min: 1 }), stored_name: T.text({ required: true, max: 80 }),
+    size: T.int({ required: true }), sha256: T.text({ max: 64 }), note: T.text({ max: 300 }),
+  },
+  doc_rules: { pattern: T.text({ required: true, max: 120 }), class: T.enum(['statement', 'receipt', 'budget', 'loan', 'allowance', 'notes', 'other'], { required: true }), source: T.enum(['learned', 'user'], { default: 'learned' }), hits: T.int({ default: 0 }) },
   import_mappings: { name: T.text({ required: true, max: 80 }), signature: T.text({ max: 2000 }), config: T.json({ required: true }) },
 };
 
