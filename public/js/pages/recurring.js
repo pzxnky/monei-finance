@@ -25,7 +25,7 @@ export async function render(view) {
         h('td', { class: 'r', style: { whiteSpace: 'nowrap' } },
           r.active && r.mode === 'remind' ? h('button', { class: 'btn sm', onclick: () => act(r, 'record') }, icon('check'), 'Record') : null,
           r.active ? h('button', { class: 'btn ghost sm', onclick: () => act(r, 'skip') }, 'Skip') : null,
-          h('button', { class: 'btn ghost sm icon-only', 'aria-label': `Edit ${r.name}`, onclick: () => recurringForm(r) }, icon('pencil'))))))));
+          h('button', { class: 'btn ghost sm icon-only', 'aria-label': `Edit ${r.name}`, onclick: () => recurringForm(r) }, icon('pencil')))))))));
     view.replaceChildren(head, h('div', { class: 'stack' },
       h('div', { class: 'grid cols-3' }, h('div', { class: 'card stat' }, h('span', { class: 'label' }, 'Recurring spending per month'), h('span', { class: 'figure' }, money(monthly)), h('span', { class: 'delta' }, 'Yearly and weekly items converted to a month'))),
       rows(active), done.length ? h('h3', { class: 'section-title sec' }, 'Ended') : null, done.length ? rows(done) : null));

@@ -15,9 +15,10 @@ const PAGES = {
   goals: { title: 'Goals', icon: 'target', load: () => import('./pages/goals.js') },
   reports: { title: 'Reports', icon: 'chart-column', load: () => import('./pages/reports.js') },
   import: { title: 'Import', icon: 'file-up', load: () => import('./pages/import.js') },
+  documents: { title: 'Documents', icon: 'folder', load: () => import('./pages/documents.js') },
   settings: { title: 'Settings', icon: 'settings', load: () => import('./pages/settings.js') },
 };
-const NAV = [['Overview', ['dashboard', 'transactions', 'accounts', 'income']], ['Plan', ['loans', 'budgets', 'recurring', 'goals']], ['Records', ['reports', 'import', 'settings']]];
+const NAV = [['Overview', ['dashboard', 'transactions', 'accounts', 'income']], ['Plan', ['loans', 'budgets', 'recurring', 'goals']], ['Records', ['reports', 'documents', 'import', 'settings']]];
 
 const root = document.getElementById('app');
 let cleanup = null;
@@ -288,7 +289,7 @@ document.addEventListener('paste', (e) => {
 });
 let dragDepth = 0, overlay = null;
 document.addEventListener('dragenter', (e) => {
-  if (!contentEl || !e.dataTransfer?.types?.includes('Files') || document.querySelector('.drop.over') || location.hash.startsWith('#/import')) return;
+  if (!contentEl || !e.dataTransfer?.types?.includes('Files') || document.querySelector('.drop.over') || location.hash.startsWith('#/import') || location.hash.startsWith('#/documents')) return;
   dragDepth++;
   if (!overlay) { overlay = h('div', { class: 'drop-overlay' }, h('div', null, 'Drop a receipt or screenshot to read it')); document.body.appendChild(overlay); }
 });
@@ -300,6 +301,7 @@ document.addEventListener('drop', (e) => {
   const f = [...(e.dataTransfer?.files || [])][0];
   if (!f) return;
   if (f.type.startsWith('image/')) openScreenshotFlow(f);
+  else if (/.(docx|txt)$/i.test(f.name)) { location.hash = '#/documents'; toast('Drop Word documents on the Documents page'); }
   else { location.hash = '#/import'; toast('Use Import for CSV, XLSX and PDF files'); }
 });
 

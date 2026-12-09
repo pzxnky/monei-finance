@@ -631,7 +631,7 @@ const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 
   'download', 'upload', 'image', 'file-text', 'filter', 'send', 'circle-alert', 'info', 'arrow-up-right', 'arrow-down-left', 'repeat', 'utensils', 'shopping-basket', 'bus',
   'receipt', 'house', 'shopping-bag', 'heart-pulse', 'graduation-cap', 'clapperboard', 'sparkle', 'gift', 'plane', 'badge-percent', 'circle-dashed', 'briefcase', 'store',
   'percent', 'credit-card', 'smartphone', 'building-2', 'coins', 'menu', 'more-horizontal', 'copy', 'printer', 'lock', 'key-round', 'clipboard-paste', 'calendar', 'tag',
-  'arrow-up', 'arrow-down', 'grip-vertical', 'eye', 'rotate-ccw', 'square-check', 'square', 'list', 'circle-check', 'clock', 'trending-up', 'trending-down', 'scan-text', 'file-spreadsheet', 'shield-check', 'camera', 'monitor', 'power', 'refresh-cw', 'qr-code'];
+  'arrow-up', 'arrow-down', 'grip-vertical', 'eye', 'rotate-ccw', 'square-check', 'square', 'list', 'circle-check', 'clock', 'trending-up', 'trending-down', 'scan-text', 'file-spreadsheet', 'shield-check', 'camera', 'monitor', 'power', 'refresh-cw', 'qr-code', 'folder', 'folder-open'];
 function buildIcons() {
   const dir = path.join(ROOT, 'node_modules', 'lucide-static', 'icons');
   const out = {};

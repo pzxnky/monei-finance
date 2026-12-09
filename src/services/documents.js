@@ -418,16 +418,16 @@ function compose(plan1, plan2, rows1) {
 
 /** Which cells changed, which rows were added / removed / moved. */
 function diffCells(before, plan, after) {
-  const changedCells = []; const added = []; const used = new Set(); let moved = false;
+  const changedCells = []; const added = []; const used = new Set(); let moved = false; const movedRows = [];
   plan.forEach((p, i) => {
     if (p.from == null) { added.push(i); return; }
     used.add(p.from);
-    if (p.from !== i) moved = true;
+    if (p.from !== i) { moved = true; movedRows.push(i); }
     const b = before[p.from] || [];
     after[i].forEach((v, c) => { if (String(v ?? '') !== String(b[c] ?? '')) changedCells.push([i, c]); });
   });
   const removed = before.map((_, i) => i).filter(i => !used.has(i));
-  return { changedCells, added, removed, moved };
+  return { changedCells, added, removed, moved, movedRows };
 }
 
 /** Date format used by existing cells, so new rows look the same. */

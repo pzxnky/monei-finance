@@ -21,6 +21,7 @@ Everything is in the **`data`** folder next to this file:
 | `data/uploads/` | Receipt and screenshot images attached to transactions |
 | `data/backups/` | Automatic safety copies made right before a restore |
 | `data/ocr-cache/` | OCR working files (safe to delete) |
+| `data/documents/` | Uploaded documents and every edited version (originals are never changed) |
 | `data/logs/` | `server.log` (rotated at 5 MB), written whether started by hand or with Windows |
 
 `data/` is in `.gitignore`. Nothing is sent to the internet: the server listens on 127.0.0.1 only, fonts, icons and charts are served from this folder, and OCR runs locally with bundled English language data.
@@ -63,6 +64,19 @@ If the recovery code is lost too: stop the app, back up `data/monei.db`, and del
 - **History**: every create/edit/delete is logged with before/after values and can be undone. Deleted items go to the **Trash** and can be restored.
 
 Keyboard: `N` new transaction, `/` open Ask, `Esc` closes dialogs.
+
+## Documents
+
+**Records → Documents** keeps your Word files (and Excel, CSV, PDF and text files) next to your money.
+
+- **Upload**: drop files on the page, choose them, or paste with Ctrl+V. The original is stored in `data/documents/` and never changed; every edit is saved as a new version. Files are only served to a signed-in session.
+- **Automatic filing**: each document is classified as a statement, receipt, budget plan, loan/IOU, allowance record, notes or other, given a period (month or year) from its content and name, tagged, and filed in a folder like `Statements/2026-11`. Search looks through the full text; filter by type, period or tag. Change the type, period, folder or tags on the document page: Monei remembers your choice for similar file names, the same way auto-categorize learns.
+- **Money in a document**: the **Money** tab reads tables (with or without a header, with mixed date formats, ₱ / PHP / comma amounts, negatives and parentheses) and lines like "Nov 3 – Jollibee lunch ₱250". Rows open in the same review screen as Import: map columns, correct a date, description, type, category or amount, see duplicates of transactions you already have, then import. Total and subtotal rows are skipped. The column layout is remembered, so the next document with the same table imports in one click. Each transaction keeps a link to its document and row (shown on the document's **Transactions** tab). Allowance income is linked to your Allowance source.
+- **Editor**: the **Content** tab shows headings, paragraphs and tables. Edit text and cells, add or delete rows, and save. Monei edits the Word file's XML in place, so fonts, styles and table design stay as they were.
+- **Edit it for me** (button, per-table buttons, or chat): sort a table by date, amount or category; fix dates and money to your format; recalculate totals and subtotals (with Monei's own centavo math, showing each total it corrects); group rows by month or category with subtotals; update a table from your records in the table's own columns; or make a cleaned, organized copy. Every change shows a before/after preview and is saved only when you confirm, as a new version. Undo it from the toast, the chat card, History, or by restoring an older version under **Versions** (any version can be downloaded).
+- **Chat** examples: "sort my November doc by date", "fix the totals in budget.docx", "import the expenses from the doc I just uploaded", "file my documents", "update my allowance log with this week".
+
+Limits: old .doc files must be saved as .docx first. Only .docx files can be edited; Excel, CSV, PDF and text files are read-only (their amounts can still be imported). Scanned PDFs have no text to read; use screenshots instead. Merged table cells are kept but edited cell by cell, and editing a paragraph keeps the formatting of its first run (mixed bold/italic inside one edited paragraph becomes one style).
 
 ## Money and rules worth knowing
 
@@ -118,6 +132,8 @@ Never forward port 8810 on your router or use any "expose to the internet" tunne
 ```
 npm test        # unit and API tests (node:test)
 npm run e2e     # end-to-end run in Microsoft Edge on port 8811 with a throwaway data folder; screenshots in ./screenshots
+npm run e2e:docs   # documents: upload generated sample .docx files, file, edit, sort, fix totals, import, download and re-check (port 8814)
+node scripts/sample-docs.js <folder>  # write the sample documents used by the tests
 npm run e2e:phone  # phone access: turns it on, uses the app from the LAN address in a phone-sized browser (port 8812)
 node scripts/make-icons.js  # regenerate the PWA icons
 ```

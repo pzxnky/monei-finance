@@ -12,7 +12,8 @@
     "start": "node src/server.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "e2e": "node scripts/e2e.mjs",
-    "e2e:phone": "node scripts/e2e-phone.mjs"
+    "e2e:phone": "node scripts/e2e-phone.mjs",
+    "e2e:docs": "node scripts/e2e-documents.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",

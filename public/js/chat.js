@@ -57,7 +57,7 @@ function confirmCard(r) {
   const cancelBtn = h('button', { class: 'btn sm', type: 'button' }, 'Cancel');
   card.append(h('header', null, icon(r.danger ? 'trash-2' : 'check'), r.title),
     h('dl', null, r.rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
-    r.warning ? h('div', { class: 'warnline' }, r.warning) : null, foot);
+    r.warning ? h('div', { class: 'warnline' }, r.warning) : null, r.link ? h('div', { class: 'warnline neutral' }, h('a', { href: r.link }, 'Open the document to see every change')) : null, foot);
   foot.append(confirmBtn, cancelBtn);
   cancelBtn.onclick = () => { card.classList.add('cancelled'); foot.replaceChildren(h('span', { class: 'hint' }, 'Cancelled')); };
   confirmBtn.onclick = async () => {
@@ -65,7 +65,7 @@ function confirmCard(r) {
     try {
       const res = await api.post('/api/chat/execute', { action: r.action });
       card.classList.add('done');
-      foot.replaceChildren(h('span', { class: 'sec', style: { flex: '1' } }, res.text));
+      foot.replaceChildren(h('span', { class: 'sec', style: { flex: '1' } }, res.text, res.link ? [' ', h('a', { href: res.link }, 'Open')] : null));
       if (res.batch) {
         const undo = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
           undo.disabled = true;

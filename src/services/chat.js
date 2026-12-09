@@ -158,7 +158,8 @@ class Chat {
     }
     let c = docs;
     if (ref.class) c = c.filter(d => d.class === ref.class);
-    if (ref.period) c = c.filter(d => d.period === ref.period || (d.period || '').startsWith(ref.period.slice(0, 4)) && d.period && d.period.length === 4);
+    // a month matches documents of that month first, then documents covering the whole year
+    if (ref.period) c = [...c.filter(d => d.period === ref.period), ...c.filter(d => d.period && d.period.length === 4 && ref.period.startsWith(d.period))];
     if (c.length) return c;
     if (ref.latest || (!ref.class && !ref.period && !ref.name)) return docs;
     return [];
@@ -189,7 +190,11 @@ class Chat {
     let p, firstError = null;
     // several documents can match ("my November doc"): use the first one the edit applies to
     for (const cand of candidates.slice(0, 10)) {
-      try { p = await this.documents.preview(cand.id, it.action, opts); d = cand; break; } catch (e) { if (!firstError) firstError = `${cand.title}: ${e.message}`; }
+      try {
+        const r = await this.documents.preview(cand.id, it.action, opts);
+        if (!p) { p = r; d = cand; } // remember the first that applies, even if it needs no change
+        if (r.changed) { p = r; d = cand; break; }
+      } catch (e) { if (!firstError) firstError = `${cand.title}: ${e.message}`; }
     }
     if (!p) return { kind: 'answer', text: firstError || 'That document cannot be edited.', link: `#/documents/${d.id}` };
     if (!p.changed) return { kind: 'answer', text: `${d.title}: nothing to change. ${p.summary}.`, link: `#/documents/${d.id}` };
