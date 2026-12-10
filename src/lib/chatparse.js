@@ -222,7 +222,7 @@ function parseCommand(text, ctx) {
     return { intent: 'delete_last' };
   if (/^(help|commands|what can you do|examples|how does this work|\?|hi|hello|hey)$/.test(s)) return { intent: 'help' };
 
-  const billIntent = parseBillsCommand(s, today);
+  const billIntent = parseBillsCommand(s, today, ctx);
   if (billIntent) return billIntent;
 
   const docIntent = parseDocCommand(s, original, today);
@@ -424,17 +424,19 @@ function parseQuery(s, ctx) {
 // ---------- bills & loans plan ----------
 const { LENDERS: BILL_LENDERS, PROVIDERS: BILL_PROVIDERS } = require('./billsdoc');
 /** "atome card" -> {lender:'Atome Card'}, "tiktok" -> {provider:'Tiktok'} */
-function findBillLender(s) {
+function findBillLender(s, ctx = {}) {
+  // a lender that is also one of the owner's accounts (GCash, Maya...) is read as the account
+  const accounts = new Set((ctx.accounts || []).map(a => norm(a.name).replace(/[^a-z]/g, '')));
   const flat = s.replace(/[^a-z]/g, '');
-  for (const [k, name, provider] of [...BILL_LENDERS].sort((a, b) => b[0].length - a[0].length)) if (k.length > 6 && flat.includes(k)) return { lender: name, provider };
-  for (const p of BILL_PROVIDERS) if (new RegExp('\\b' + p.toLowerCase().replace(/\s+/g, '\\s*') + '\\b').test(s)) return { provider: p };
+  for (const [k, name, provider] of [...BILL_LENDERS].sort((a, b) => b[0].length - a[0].length)) if (k.length > 6 && flat.includes(k) && !accounts.has(provider.toLowerCase().replace(/[^a-z]/g, ''))) return { lender: name, provider };
+  for (const p of BILL_PROVIDERS) if (!accounts.has(p.toLowerCase().replace(/[^a-z]/g, '')) && new RegExp('\\b' + p.toLowerCase().replace(/\s+/g, '\\s*') + '\\b').test(s)) return { provider: p };
   return null;
 }
-function parseBillsCommand(s, today) {
-  const who = findBillLender(s);
+function parseBillsCommand(s, today, ctx) {
+  const who = findBillLender(s, ctx);
   if (/\bbills?\b|\bloans?\b/.test(s) && /\b(spreadsheet|excel|xlsx|sheet|pdf)\b/.test(s) && !/\bstatement\b/.test(s)) return { intent: 'bills_export', format: /\bpdf\b/.test(s) ? 'pdf' : 'xlsx' };
   if (/\bshort\b/.test(s) && /\b(week|i|am|we)\b/.test(s) && !/\d{3,}/.test(s)) return { intent: 'bills_short', next: /\bnext week\b/.test(s) };
-  if (/\bbills?\b|\bdue\b/.test(s) && /\b(what|which|show|list|any|upcoming|coming|due)\b/.test(s) && /\b(due|this week|next week|today|tomorrow|upcoming|coming up|this month)\b/.test(s) && !who?.lender && !/\d{3,}/.test(s)) {
+  if (/\bbills?\b/.test(s) && (/\bdue\b/.test(s) || /\b(what|which)\b.*\bbills?\b.*\b(this week|next week|today|this month)\b/.test(s)) && !who?.lender && !/\d{3,}/.test(s)) {
     const range = /\bnext week\b/.test(s) ? 'next_week' : /\bthis month\b/.test(s) ? 'this_month' : /\btoday\b/.test(s) ? 'today' : 'this_week';
     return { intent: 'bills_due', range };
   }
