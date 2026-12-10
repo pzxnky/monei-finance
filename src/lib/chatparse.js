@@ -222,6 +222,9 @@ function parseCommand(text, ctx) {
     return { intent: 'delete_last' };
   if (/^(help|commands|what can you do|examples|how does this work|\?|hi|hello|hey)$/.test(s)) return { intent: 'help' };
 
+  const billIntent = parseBillsCommand(s, today);
+  if (billIntent) return billIntent;
+
   const docIntent = parseDocCommand(s, original, today);
   if (docIntent) return docIntent;
 
@@ -415,6 +418,36 @@ function parseQuery(s, ctx) {
   }
   if (/\b(upcoming|due|bills|reminders?|next payments?)\b/.test(s)) return { intent: 'upcoming' };
   if (/\bcash ?flow\b|\bsummary\b|\bhow am i doing\b|\boverview\b/.test(s)) return { intent: 'summary', range: range || D.namedRange('this_month', today) };
+  return null;
+}
+
+// ---------- bills & loans plan ----------
+const { LENDERS: BILL_LENDERS, PROVIDERS: BILL_PROVIDERS } = require('./billsdoc');
+/** "atome card" -> {lender:'Atome Card'}, "tiktok" -> {provider:'Tiktok'} */
+function findBillLender(s) {
+  const flat = s.replace(/[^a-z]/g, '');
+  for (const [k, name, provider] of [...BILL_LENDERS].sort((a, b) => b[0].length - a[0].length)) if (k.length > 6 && flat.includes(k)) return { lender: name, provider };
+  for (const p of BILL_PROVIDERS) if (new RegExp('\\b' + p.toLowerCase().replace(/\s+/g, '\\s*') + '\\b').test(s)) return { provider: p };
+  return null;
+}
+function parseBillsCommand(s, today) {
+  const who = findBillLender(s);
+  if (/\bbills?\b|\bloans?\b/.test(s) && /\b(spreadsheet|excel|xlsx|sheet|pdf)\b/.test(s) && !/\bstatement\b/.test(s)) return { intent: 'bills_export', format: /\bpdf\b/.test(s) ? 'pdf' : 'xlsx' };
+  if (/\bshort\b/.test(s) && /\b(week|i|am|we)\b/.test(s) && !/\d{3,}/.test(s)) return { intent: 'bills_short', next: /\bnext week\b/.test(s) };
+  if (/\bbills?\b|\bdue\b/.test(s) && /\b(what|which|show|list|any|upcoming|coming|due)\b/.test(s) && /\b(due|this week|next week|today|tomorrow|upcoming|coming up|this month)\b/.test(s) && !who?.lender && !/\d{3,}/.test(s)) {
+    const range = /\bnext week\b/.test(s) ? 'next_week' : /\bthis month\b/.test(s) ? 'this_month' : /\btoday\b/.test(s) ? 'today' : 'this_week';
+    return { intent: 'bills_due', range };
+  }
+  if (!who) return null;
+  const amt = extractAmount(s);
+  const months = /(\d{1,3})\s*(months?|mos?|installments?)\b/.exec(s);
+  if (/\bsplit\b/.test(s) && months) {
+    const a = extractAmount(s.replace(months[0], ' '));
+    return { intent: 'bills_split', ...who, months: Number(months[1]), balance: a.amount };
+  }
+  if (/\b(set|update|change|now|new)\b.*\bbalance\b|\bbalance\b.*\b(is|to|now)\b/.test(s) && amt.amount) return { intent: 'bills_set_balance', ...who, balance: amt.amount };
+  if (/\b(owe|owed|still owe|remaining|left to pay|how much.*(left|remain))\b/.test(s)) return { intent: 'bills_owed', ...who };
+  if (/\b(mark(ed)?\b.*\bpaid|paid|pay|bayad|nagbayad)\b/.test(s) && amt.amount) return { intent: 'bills_pay', ...who, amount: amt.amount, date: extractDate(s, today).date || today };
   return null;
 }
 

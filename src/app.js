@@ -36,12 +36,12 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const ledger = new Ledger(db);
   const finance = new Finance(repo, ledger);
   const auth = new Auth(db, ledger);
-  let documents = null;
-  const chat = new Chat({ ledger, finance, repo, get documents() { return documents; } });
+  let documents = null; let bills = null;
+  const chat = new Chat({ ledger, finance, repo, get documents() { return documents; }, get bills() { return bills; } });
   const ocr = new OCR(dataDir);
   const uploads = new importer.UploadStore();
   documents = new Documents({ db, repo, ledger, finance, dataDir });
-  const bills = new Bills({ db, repo, ledger, finance, documents });
+  bills = new Bills({ db, repo, ledger, finance, documents });
   const hosts = new Set(allowedHosts || []); // extra Host values (tests)
   // network.active: whether the server currently listens on all interfaces (phone access applied)
   const network = { port, active: !!phoneAccessActive };

@@ -208,7 +208,8 @@ class Bills {
         const st = mergedStatus(e, p);
         const patch = { ...fields, ...st };
         const before = this.repo.get('bill_items', e.id);
-        const changed = Object.keys(patch).some(k => (patch[k] ?? null) !== (before[k] ?? null));
+        // only real changes count (amount, date, status...); a new document version alone does not rewrite the bill
+        const changed = ['lender', 'due_date', 'amount', 'statement_balance', 'status', 'paid_amount'].some(k => (patch[k] ?? null) !== (before[k] ?? null));
         if (changed) { this.repo.update('bill_items', e.id, patch, c); updated++; }
         ids.set(P.itemKey(p), e.id);
       }

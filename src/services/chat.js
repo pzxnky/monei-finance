@@ -18,6 +18,7 @@ class Chat {
   constructor(deps) {
     this.ledger = deps.ledger; this.finance = deps.finance; this.repo = deps.repo;
     Object.defineProperty(this, 'documents', { get: () => deps.documents }); // created after the chat service
+    Object.defineProperty(this, 'bills', { get: () => deps.bills });
   }
 
   money(c) { return formatCents(c, { symbol: this.ledger.settings().currency_symbol || '₱' }); }
@@ -39,7 +40,7 @@ class Chat {
     const ctx = this.context(today);
     for (const p of PROVIDERS) {
       const r = p.parse(text, ctx);
-      if (r && r.intent !== 'unknown') return { ...r, provider: p.name };
+      if (r && r.intent !== 'unknown') return { ...r, parser: p.name };
     }
     return parseCommand(text, ctx);
   }
@@ -50,6 +51,7 @@ class Chat {
     if (text.length > 500) throw bad('That message is too long');
     const intent = this.parse(text, today);
     if (DOC_INTENTS.has(intent.intent)) return this.docPlan(intent, today);
+    if (String(intent.intent).startsWith('bills_')) return this.billsPlan(intent, today);
     if (WRITE_INTENTS.has(intent.intent)) return this.confirmCard(intent);
     return this.answer(intent, today);
   }
@@ -103,6 +105,18 @@ class Chat {
       const r = await this.documents.applyAction(Number(action.document_id), action.action, action.opts || {}, action.base_version, ctx);
       const d = this.documents.get(Number(action.document_id));
       return { kind: 'done', text: `Saved as version ${r.version.version_no} of ${d.title}. ${r.summary}.`, batch: r.batch, link: `#/documents/${d.id}` };
+    }
+    if (action && action.intent === 'bills_pay') {
+      const r = this.bills.pay(Number(action.item_id), { amount: action.amount, date: action.date }, ctx);
+      return { kind: 'done', text: `Marked ${r.row.lender} ${this.money(action.amount)} ${r.row.status === 'paid' ? 'paid' : 'partly paid'}. Recorded as spending in Loans.`, batch: r.batch, link: '#/bills' };
+    }
+    if (action && action.intent === 'bills_split') {
+      const r = this.bills.splitApply(action.opts, ctx);
+      return { kind: 'done', text: `Split ${r.lender} ${this.money(r.balance)} into ${r.months} monthly bills from ${D.formatDate(r.first, 'MMM D, YYYY')}.`, batch: r.batch, link: '#/bills' };
+    }
+    if (action && action.intent === 'bills_set_balance') {
+      const r = this.bills.setDebtBalance(action.lender || action.provider, action.balance, ctx);
+      return { kind: 'done', text: `${r.row.lender} balance set to ${this.money(action.balance)}.`, batch: r.batch, link: '#/bills' };
     }
     if (action && action.intent === 'doc_file') {
       const r = await this.documents.fileAll(null, ctx);
@@ -163,6 +177,79 @@ class Chat {
     if (c.length) return c;
     if (ref.latest || (!ref.class && !ref.period && !ref.name)) return docs;
     return [];
+  }
+
+  billsPlan(it, today) {
+    const m = (c) => this.money(c);
+    const P = require('../lib/billsplan');
+    const plan = this.bills.plan(today);
+    const items = plan.months.flatMap(x => x.weeks.flatMap(w => w.items));
+    const left = (i) => P.remaining(i);
+    const name = it.lender || it.provider;
+    const mine = (i) => (it.lender ? i.lender === it.lender : it.provider ? (i.provider || '').toLowerCase() === it.provider.toLowerCase() : true);
+    if (!items.length && it.intent !== 'bills_export') return { kind: 'answer', text: 'No bills yet. Upload your bills document under Documents and import it into the Bills plan.', link: '#/bills' };
+    switch (it.intent) {
+      case 'bills_export': {
+        const label = it.format === 'pdf' ? 'PDF' : 'spreadsheet (.xlsx)';
+        return { kind: 'file', text: `Your bills plan as a ${label} is ready.`, url: `/api/bills/export?format=${it.format}`, filename: `bills-plan.${it.format}` };
+      }
+      case 'bills_due': {
+        const wk = Math.min(5, Math.ceil(Number(today.slice(8, 10)) / 7));
+        let range;
+        if (it.range === 'today') range = { from: today, to: today, label: 'today' };
+        else if (it.range === 'this_month') range = { ...D.monthRange(today.slice(0, 7)), label: 'this month' };
+        else if (it.range === 'next_week') { const r = P.weekRange(today.slice(0, 7), Math.min(5, wk + 1)); range = { ...r, label: 'next week' }; if (wk === 5) { const nm = D.monthKey(D.addMonths(today.slice(0, 7) + '-01', 1)); range = { ...P.weekRange(nm, 1), label: 'next week' }; } }
+        else range = { ...P.weekRange(today.slice(0, 7), wk), label: 'this week' };
+        const due = items.filter(i => left(i) > 0 && i.due_date >= range.from && i.due_date <= range.to);
+        const over = items.filter(i => left(i) > 0 && i.due_date < today);
+        const tail = over.length ? ` Also overdue: ${over.length} bill${over.length === 1 ? '' : 's'}, ${m(over.reduce((s, i) => s + left(i), 0))}.` : '';
+        if (!due.length) {
+          const next = plan.summary.nextBill;
+          return { kind: 'answer', text: `No bills due ${range.label} (${D.formatDate(range.from, 'MMM D')}–${D.formatDate(range.to, 'MMM D')}).${next ? ` Next: ${next.lender} ${m(next.amount)} on ${D.formatDate(next.due_date, 'MMM D')}.` : ''}${tail}`, link: '#/bills' };
+        }
+        return { kind: 'answer', text: `${due.length} bill${due.length === 1 ? '' : 's'} due ${range.label}: ${m(due.reduce((s, i) => s + left(i), 0))}.${tail}`, table: due.map(i => [`${D.formatDate(i.due_date, 'MMM D')} · ${i.lender}${i.status === 'partial' ? ' (part paid)' : ''}`, m(left(i))]), link: '#/bills' };
+      }
+      case 'bills_short': {
+        const all = plan.months.flatMap(x => x.weeks);
+        const tw = plan.summary.thisWeek;
+        let w = it.next ? all.find(x => x.from > today) : all.find(x => x.current);
+        if (!w) {
+          const r = tw && tw.result;
+          return { kind: 'answer', text: `No bills this week.${r ? ` ${m(r)} carries in from last week.` : ''}`, link: '#/bills' };
+        }
+        const label = `${D.monthLabel(w.month).split(' ')[0]} week ${w.week}`;
+        if (w.result == null) return { kind: 'answer', text: `${label}: bills ${m(w.due)}. No money available set for this week yet; add it on the Bills plan.`, link: '#/bills' };
+        const money = `${w.balance != null ? m(w.balance) : 'no balance'}${w.carryIn ? ` + ${m(w.carryIn)} carried in` : ''}`;
+        return { kind: 'answer', text: w.result < 0 ? `${label}: you are short ${m(-w.result)} (bills ${m(w.due)}, money ${money}).` : `${label}: not short. ${m(w.result)} left after bills of ${m(w.due)} (money ${money}).`, link: '#/bills' };
+      }
+      case 'bills_owed': {
+        const ls = plan.lenders.filter(l => (it.lender ? l.lender === it.lender : (l.provider || '').toLowerCase() === (it.provider || '').toLowerCase()));
+        if (!ls.length) return { kind: 'answer', text: `No ${name} bills in your plan.` };
+        const total = ls.reduce((s, l) => s + l.remaining, 0);
+        const debts = this.bills.debts().filter(d => ls.some(l => l.lender === d.lender) && d.current_balance != null);
+        return { kind: 'answer', text: `You still owe ${name} ${m(total)} in planned bills.${debts.length ? ' Current balance you set: ' + debts.map(d => `${d.lender} ${m(d.current_balance)}`).join(', ') + '.' : ''}`,
+          table: ls.map(l => [`${l.lender}${l.payoffMonth ? ' · done ' + D.monthLabel(l.payoffMonth) : ''}`, m(l.remaining)]), link: '#/bills' };
+      }
+      case 'bills_pay': {
+        const it2 = this.bills.findForPayment({ lender: it.lender, provider: it.lender ? null : it.provider, amount: it.amount }, today);
+        if (!it2) return { kind: 'answer', text: `I found no unpaid ${name} bill of ${m(it.amount)}. Open the Bills plan to pick it.`, link: '#/bills' };
+        const leftAmt = left(it2);
+        const amount = Math.min(it.amount, leftAmt);
+        return { kind: 'confirm', title: 'Mark bill paid', rows: [['Bill', `${it2.lender} ${m(it2.amount)}`], ['Due', D.formatDate(it2.due_date, 'ddd, MMM D, YYYY') + (it2.due_date < today ? ' (overdue)' : '')], ['Paying', m(amount) + (amount < leftAmt ? ` of ${m(leftAmt)}` : '')], ['Recorded as', 'Spending, Loans category']],
+          action: { intent: 'bills_pay', item_id: it2.id, amount, date: it.date || today } };
+      }
+      case 'bills_split': {
+        let p;
+        try { p = this.bills.splitPreview({ lender: it.lender || it.provider, months: it.months, balance: it.balance }); } catch (e) { return { kind: 'answer', text: e.message, link: '#/bills' }; }
+        const rows = [['Debt', `${p.lender} ${m(p.balance)}`], ...p.rows.slice(0, 6).map(r => [D.formatDate(r.due_date, 'MMM D, YYYY'), m(r.amount)])];
+        if (p.rows.length > 6) rows.push(['…', `${p.rows.length - 6} more`]);
+        if (p.replaces.length) rows.push(['Replaces', `${p.replaces.length} unpaid ${p.lender} bill${p.replaces.length === 1 ? '' : 's'} from ${D.formatDate(p.first, 'MMM D')}`]);
+        return { kind: 'confirm', title: `Split into ${p.months} months`, rows, action: { intent: 'bills_split', opts: { lender: p.lender, months: p.months, balance: p.balance, first: p.first } } };
+      }
+      case 'bills_set_balance':
+        return { kind: 'confirm', title: 'Set debt balance', rows: [['Debt', name], ['New balance', m(it.balance)]], action: { intent: 'bills_set_balance', lender: it.lender, provider: it.provider, balance: it.balance } };
+    }
+    return { kind: 'answer', text: 'Open the Bills plan to see your bills.', link: '#/bills' };
   }
 
   async docPlan(it, today) {
@@ -323,7 +410,7 @@ class Chat {
   }
 }
 
-function strip(it) { const { provider, ...rest } = it; void provider; return rest; }
+function strip(it) { const { parser, ...rest } = it; void parser; return rest; }
 function titleCase(s) { return String(s).replace(/\b[a-z]/g, c => c.toUpperCase()); }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
