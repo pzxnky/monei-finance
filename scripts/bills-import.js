@@ -1,7 +1,7 @@
 'use strict';
 // Import a bills document into Monei from the command line, through the same Documents and Bills services the app uses.
 // Stop the server first. Usage:
-//   node scripts/bills-import.js --file "C:\path\bills.docx" [--data data] [--balance "Atome Card=18260"]
+//   node scripts/bills-import.js --file "C:\path\bills.docx" [--data data] [--balance "Atome Card=12500"]
 //        [--note "Atome Card=December amount undecided"] [--export "C:\Users\me\Documents\Monei"] [--clean-docx]
 const fs = require('node:fs');
 const path = require('node:path');

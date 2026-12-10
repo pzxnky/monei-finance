@@ -1,6 +1,6 @@
 'use strict';
 // Parser for "bills plan" documents written as plain paragraphs:
-//   MONTH heading ("JANUARY", "November Bill", "uly Bill") -> "WEEK n" -> "Month D" date lines
+//   MONTH heading ("JANUARY", "November Bill", "une Bill") -> "WEEK n" -> "Month D" date lines
 //   -> "<amount>[/<amount>] <lender product> [(PAID)] [extra]" bill lines -> "Balance: X Short: Y" / "Change: Z" notes.
 // A "PAID RECORDS" marker starts the history part. Everything unclear becomes a flag with the default used.
 const D = require('./dates');
@@ -145,7 +145,7 @@ function parseBills(paragraphs, { today = D.todayISO() } = {}) {
           startMonth(mm, D.MONTHS[mm - 1]);
           if (pending) openWeek(pending.label);
         } else {
-          // an earlier month inside this month's section is a typo ("October 19" under November)
+          // an earlier month inside this month's section is a typo ("October 20" under November)
           flag('date', `"${text}" is under ${D.monthLabel(key())}; used ${D.MONTHS[month - 1].replace(/^./, c => c.toUpperCase())} ${day}`, { ...at, default: `${key()}-${D.pad(day)}` });
           mm = month;
         }

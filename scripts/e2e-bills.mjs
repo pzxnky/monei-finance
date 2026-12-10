@@ -50,9 +50,9 @@ try {
   await page.click('text=fully paid month').catch(() => {});
   await page.waitForTimeout(300);
   const novW1 = page.locator('.bills-month', { hasText: 'November 2026' }).locator('.bills-week').first();
-  check('Nov week 1: bills ₱6,800.00, short ₱3,800.00, document says ₱3,700', (await novW1.innerText()).includes('₱6,800.00') && (await novW1.locator('.result').innerText()).includes('Short ₱3,800.00') && (await novW1.innerText()).includes('₱3,700.00'));
+  check('Nov week 1: bills ₱5,850.00, short ₱2,850.00, document says ₱2,950', (await novW1.innerText()).includes('₱5,850.00') && (await novW1.locator('.result').innerText()).includes('Short ₱2,850.00') && (await novW1.innerText()).includes('₱2,950.00'));
   const decW3 = page.locator('.bills-month', { hasText: 'December 2026' }).locator('.bills-week', { hasText: 'Week 3' });
-  check('Dec week 3 with carry-over: ₱1,400 carried in, short ₱10,600', (await decW3.innerText()).includes('₱1,400.00') && (await decW3.locator('.result').innerText()).includes('Short ₱10,600.00'));
+  check('Dec week 3 with carry-over: ₱1,310 carried in, short ₱8,990', (await decW3.innerText()).includes('₱1,310.00') && (await decW3.locator('.result').innerText()).includes('Short ₱8,990.00'));
   await shot('bills-01-plan-light');
   // pay a bill in the UI
   const row = page.locator('.bills-month', { hasText: 'January 2027' }).locator('.bill-row').first();
@@ -63,16 +63,16 @@ try {
   check('part payment recorded', (await row.innerText()).includes('Part paid'));
   // edit a week's money
   const bal = page.locator('.bills-month', { hasText: 'February 2027' }).locator('input.bal-input').first();
-  await bal.fill('3,100'); await bal.dispatchEvent('change'); await page.waitForTimeout(800);
+  await bal.fill('2,900'); await bal.dispatchEvent('change'); await page.waitForTimeout(800);
   check('changing the money for a week recomputes short/left', (await page.locator('.bills-month', { hasText: 'February 2027' }).locator('.result').first().innerText()).includes('Left'));
   // split the Atome Card into 3 months
   await page.locator('tr', { hasText: 'Atome Card' }).locator('button:has-text("Split")').click();
-  await page.fill('.modal input.money-input >> nth=0', '18,260'); await page.locator('.modal input.money-input').first().dispatchEvent('change');
-  await page.waitForSelector('.modal td:has-text("₱6,086.66")');
+  await page.fill('.modal input.money-input >> nth=0', '12,500'); await page.locator('.modal input.money-input').first().dispatchEvent('change');
+  await page.waitForSelector('.modal td:has-text("₱4,166.66")');
   await shot('bills-02-split', false);
   await page.click('.modal .modal-foot .btn.primary'); await page.waitForSelector('.modal', { state: 'detached' }); await page.waitForTimeout(600);
   const cards = (await api('/api/bills')).months.flatMap(m => m.weeks.flatMap(w => w.items)).filter(i => i.lender === 'Atome Card' && i.due_date >= '2026-12-01');
-  check('split created 6,086.67 + 6,086.67 + 6,086.66', cards.map(i => i.amount).join(',') === '608667,608667,608666');
+  check('split created 4,166.67 + 4,166.67 + 4,166.66', cards.map(i => i.amount).join(',') === '416667,416667,416666');
   // flags
   const before = await page.locator('.list-row button:has-text("OK")').count();
   await page.locator('.list-row button:has-text("OK")').first().click(); await page.waitForTimeout(600);

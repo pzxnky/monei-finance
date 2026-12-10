@@ -121,21 +121,21 @@ function noHeaderDoc() {
 
 /** Synthetic bills plan in the paragraph layout (month -> WEEK -> date -> "amount lender (PAID)"), with the same kinds of quirks. */
 const BILLS_LINES = [
-  ' November Bill', '', 'WEEK 1', 'November 1', '3100 Atome Loan (PAID)', 'November 2', '2200 Tiktok Loan (PAID)', 'November 5', '1500 Shopee Paylater (PAID)', 'Balance: 3k, 3,700 short', '',
-  'WEEK 3', 'November 17', '800 TiktokLoan (Paid)', 'October 19', '5000 Atome Card (Paid)', 'Balance: 6k, short 0', '',
-  'WEEK 4', 'November 26', '300 Shopee Loan ', '', 'NOVEMBER TOTAL” ', '', '',
-  'WEEK 1', 'December 1 in', '3100 Atome Loan (Paid)', '3100 Atome Loan (Paid)', 'December 5', '1400 Shopee Paylater', 'Balance: 9000 Change: 1400', '',
-  'WEEK 3', 'December 18', '6000 Atome Loan', 'October 19', '12000/6000 Atome Card', 'Balance: 10k if sell 9000, ', 'Short: ', '',
-  'WEEK 5', 'Dec 26', '300 Shopee Loan ', 'Balance: 2000', '', '',
-  'JANUARY ', 'WEEK 1', 'January 1', '3100 Atome Loan', '3100 Atome Loan ', 'Balance: 4000 Short: 2200', '',
-  'WEEK 2', 'January 5 ', '1300 Shopee paylater', 'Balance: 3000 Change: 1700', '',
-  'FEBRUARY', 'WEEK 1', 'February 1', '3100 Atome Loan', 'Balance: 3000 Short 100', '',
-  'APRIL\nWEEK 5', 'April 1', '3100 Atome Loan', 'Balance: 3000 Short 99', '',
-  'May 1', '3100 Atome Loan', '', 'August ', '3100 Atome Loan', 'September ', '', '5500 balance tiktok if loan', '',
-  'PAID RECORDS ', '', 'uly Bill', 'July 3', '900 Tiktok Loan (PAID)', 'July 23', '4000 Tiktok Loan ', '', 'Total: 4,500', 'Balance in Cash: 6200',
-  'September Bill', 'September 5', '500 Shopee PayLater (PAID)', 'FOOD PANDA - 2500 IF TULOY TULOY + 4k', '\\', 'Total: ₱500', 'Balance: 18350', 'Allowance: ₱10000', '',
-  'October Bill', 'October 18', '6000 Atome Loan 1K REMAIN', 'October 27', '1200 Tiktok Pay (PAID)', 'Checkpoint; 9513', '',
-  'November Bill', '', 'WEEK 1', 'November 1', '3100 Atome Loan (PAID)', 'November 2', '2200 Tiktok Loan (PAID)', '', 'WEEK 3', 'November 17', '800 Tiktok Loan', '',
+  ' November Bill', '', 'WEEK 1', 'November 3', '2750 Atome Loan (PAID)', 'November 4', '1840 Tiktok Loan (PAID)', 'November 6', '1260 Shopee Paylater (PAID)', 'Balance: 3k, 2,950 short', '',
+  'WEEK 3', 'November 16', '640 TiktokLoan (Paid)', 'October 20', '4320 Atome Card (Paid)', 'Balance: 5k, short 0', '',
+  'WEEK 4', 'November 24', '275 Shopee Loan ', '', 'NOVEMBER TOTAL” ', '', '',
+  'WEEK 1', 'December 3 in', '2750 Atome Loan (Paid)', '2750 Atome Loan (Paid)', 'December 6', '1190 Shopee Paylater', 'Balance: 8000 Change: 1310', '',
+  'WEEK 3', 'December 15', '5400 Atome Loan', 'October 20', '9800/4900 Atome Card', 'Balance: 8k if sell 7500, ', 'Short: ', '',
+  'WEEK 5', 'Dec 24', '275 Shopee Loan ', 'Balance: 1500', '', '',
+  'JANUARY ', 'WEEK 1', 'January 3', '2750 Atome Loan', '2750 Atome Loan ', 'Balance: 3500 Short: 2000', '',
+  'WEEK 2', 'January 6 ', '1125 Shopee paylater', 'Balance: 2500 Change: 1375', '',
+  'FEBRUARY', 'WEEK 1', 'February 3', '2750 Atome Loan', 'Balance: 2700 Short 50', '',
+  'APRIL\nWEEK 5', 'April 3', '2750 Atome Loan', 'Balance: 2500 Short 249', '',
+  'May 3', '2750 Atome Loan', '', 'August ', '2750 Atome Loan', 'September ', '', '4200 balance tiktok if approved', '',
+  'PAID RECORDS ', '', 'une Bill', 'June 8', '780 Tiktok Loan (PAID)', 'June 22', '3350 Tiktok Loan ', '', 'Total: 3,900', 'Balance in Cash: 5150',
+  'September Bill', 'September 9', '430 Shopee PayLater (PAID)', 'ICE CREAM - 800 IF SALE CONTINUES + 2k', '\\', 'Total: ₱430', 'Balance: 12480', 'Allowance: ₱7500', '',
+  'October Bill', 'October 14', '5200 Atome Loan 1K REMAIN', 'October 28', '1080 Tiktok Pay (PAID)', 'Checkpoint; 4271', '',
+  'November Bill', '', 'WEEK 1', 'November 3', '2750 Atome Loan (PAID)', 'November 4', '1840 Tiktok Loan (PAID)', '', 'WEEK 3', 'November 16', '640 Tiktok Loan', '',
 ];
 function billsDoc(lines = BILLS_LINES) { return build(lines.map(t => p(t))); }
 

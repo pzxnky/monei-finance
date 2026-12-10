@@ -165,7 +165,7 @@ class Bills {
     const own = versions.find(v => v.note !== CLEAN_NOTE) || versions[0];
     const content = await this.documents.content(d, own ? { ...own } : null);
     const paras = content.blocks ? content.blocks.filter(b => b.type === 'p').map(b => b.text) : (content.paragraphs || []).map(p => p.text);
-    if (!B.looksLikeBills(paras)) throw bad('This document does not look like a bills plan (lines like "3952 Atome Loan (PAID)" under month and date lines)');
+    if (!B.looksLikeBills(paras)) throw bad('This document does not look like a bills plan (lines like "1250 Atome Loan (PAID)" under month and date lines)');
     return { doc: d, parsed: B.parseBills(paras, { today: D.todayISO() }) };
   }
 

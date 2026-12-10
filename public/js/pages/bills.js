@@ -32,7 +32,7 @@ export async function render(view, ctx) {
     const importBox = h('div');
     if (ctx.query.import) showImport(importBox, Number(ctx.query.import));
     if (!p.months.length) {
-      view.replaceChildren(head, importBox, empty({ title: 'No bills yet', text: 'Upload your bills document (the one with months, weeks and lines like "3952 Atome Loan (PAID)") under Documents. Monei reads it and shows a review before anything is saved.', actions: [h('a', { class: 'btn primary', href: '#/documents' }, icon('folder'), 'Go to Documents')] }));
+      view.replaceChildren(head, importBox, empty({ title: 'No bills yet', text: 'Upload your bills document (the one with months, weeks and lines like "1250 Atome Loan (PAID)") under Documents. Monei reads it and shows a review before anything is saved.', actions: [h('a', { class: 'btn primary', href: '#/documents' }, icon('folder'), 'Go to Documents')] }));
       return;
     }
     const s = p.summary;
