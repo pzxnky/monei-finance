@@ -60,7 +60,7 @@ const SCHEMAS = {
     account_id: T.fk('accounts', { required: true }), to_account_id: T.fk('accounts'), category_id: T.fk('categories'), merchant: T.text({ max: 120 }),
     notes: T.text({ max: 4000 }), tags: T.tags(), attachment_id: T.fk('attachments', { noDeleted: true }), loan_id: T.fk('loans'), loan_payment_id: T.int(),
     recurring_id: T.int(), income_source_id: T.fk('income_sources'), source: T.text({ default: 'manual', max: 20 }), import_batch: T.text({ max: 60 }),
-    document_id: T.fk('documents'), document_ref: T.text({ max: 80 }),
+    document_id: T.fk('documents'), document_ref: T.text({ max: 80 }), bill_item_id: T.int(),
   },
   rules: {
     pattern: T.text({ required: true, max: 80 }), category_id: T.fk('categories', { required: true }), source: T.enum(['user', 'learned', 'default'], { default: 'user' }),
@@ -86,6 +86,15 @@ const SCHEMAS = {
   },
   doc_rules: { pattern: T.text({ required: true, max: 120 }), class: T.enum(['statement', 'receipt', 'budget', 'loan', 'allowance', 'notes', 'other'], { required: true }), source: T.enum(['learned', 'user'], { default: 'learned' }), hits: T.int({ default: 0 }) },
   import_mappings: { name: T.text({ required: true, max: 80 }), signature: T.text({ max: 2000 }), config: T.json({ required: true }) },
+  bill_items: {
+    lender: T.text({ required: true, max: 60 }), provider: T.text({ max: 40 }), due_date: T.date({ required: true }), amount: T.cents({ required: true, min: 1 }),
+    statement_balance: T.cents({ min: 0 }), status: T.enum(['unpaid', 'paid', 'partial'], { default: 'unpaid' }), paid_amount: T.cents({ default: 0, min: 0 }),
+    paid_date: T.date(), transaction_id: T.int(), occurrence: T.int({ default: 1, min: 1 }), document_id: T.fk('documents'), source_line: T.int(), note: T.text({ max: 500 }), flags: T.text({ max: 4000 }),
+  },
+  bill_weeks: { month: T.month({ required: true }), week: T.int({ required: true, min: 1, max: 5 }), balance: T.cents({ allowNegative: true }), balance_source: T.enum(['doc', 'owner', 'allowance'], { default: 'doc' }), doc_info: T.text({ max: 20000 }), notes: T.text({ max: 4000 }) },
+  bill_flags: { fkey: T.text({ required: true, max: 400 }), kind: T.text({ required: true, max: 20 }), message: T.text({ required: true, max: 600 }), item_id: T.int(), month: T.text({ max: 7 }), week: T.int(), line: T.int(), document_id: T.int(), resolved: T.bool({ default: 0 }) },
+  bill_debts: { lender: T.text({ required: true, max: 60 }), current_balance: T.cents({ min: 0 }), note: T.text({ max: 500 }) },
+  bill_notes: { month: T.text({ max: 7 }), kind: T.text({ required: true, max: 20 }), amount: T.cents({ allowNegative: true }), text: T.text({ required: true, max: 500 }), document_id: T.int() },
 };
 
 function coerce(field, spec, v, db) {

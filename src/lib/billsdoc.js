@@ -151,7 +151,8 @@ function parseBills(paragraphs, { today = D.todayISO() } = {}) {
     const alw = RE.allowance.exec(text);
     if (alw) { monthNotes.push({ month: key(), kind: 'income', amount: money(alw[1]), text, section }); continue; }
     if (/^\s*balance\b/i.test(text) || /^\s*short\b/i.test(text) || /^\s*change\b/i.test(text)) {
-      const w = section === 'records' && !curWeek ? null : ensureWeek();
+      // in the paid history, balance lines are notes; only the plan's weeks have money available
+      const w = section === 'records' ? null : ensureWeek();
       const conditional = /\bif\b/i.test(text);
       const b = RE.balance.exec(text), s = RE.short.exec(text), c = RE.change.exec(text);
       if (w && b && !conditional && !/in\s+cash/i.test(text) && w.balance == null) w.balance = money(b[1]);

@@ -229,6 +229,15 @@ class Docx {
     }
   }
 
+  /** Replace the body with new paragraphs, each cloned from one of the document's own paragraphs (keeps its style and font). */
+  replaceBody(lines) {
+    const clones = lines.map(l => { const p = l.template.cloneNode(true); if (p.removeAttribute) { p.removeAttribute('w14:paraId'); p.removeAttribute('w14:textId'); } return { p, text: l.text }; });
+    const sectPr = kid(this.body, 'sectPr');
+    for (const n of [...kids(this.body)]) if (n !== sectPr) this.body.removeChild(n);
+    for (const { p, text } of clones) { this.body.insertBefore(p, sectPr); this.setParagraphText(p, text); }
+    this.changed = true;
+  }
+
   xml() { return new XMLSerializer().serializeToString(this.doc); }
 
   async save() {

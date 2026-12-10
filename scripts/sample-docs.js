@@ -119,6 +119,26 @@ function noHeaderDoc() {
   ], { header: false })]);
 }
 
+/** Synthetic bills plan in the paragraph layout (month -> WEEK -> date -> "amount lender (PAID)"), with the same kinds of quirks. */
+const BILLS_LINES = [
+  ' November Bill', '', 'WEEK 1', 'November 1', '3100 Atome Loan (PAID)', 'November 2', '2200 Tiktok Loan (PAID)', 'November 5', '1500 Shopee Paylater (PAID)', 'Balance: 3k, 3,700 short', '',
+  'WEEK 3', 'November 17', '800 TiktokLoan (Paid)', 'October 19', '5000 Atome Card (Paid)', 'Balance: 6k, short 0', '',
+  'WEEK 4', 'November 26', '300 Shopee Loan ', '', 'NOVEMBER TOTAL” ', '', '',
+  'WEEK 1', 'December 1 in', '3100 Atome Loan (Paid)', '3100 Atome Loan (Paid)', 'December 5', '1400 Shopee Paylater', 'Balance: 9000 Change: 1400', '',
+  'WEEK 3', 'December 18', '6000 Atome Loan', 'October 19', '12000/6000 Atome Card', 'Balance: 10k if sell 9000, ', 'Short: ', '',
+  'WEEK 5', 'Dec 26', '300 Shopee Loan ', 'Balance: 2000', '', '',
+  'JANUARY ', 'WEEK 1', 'January 1', '3100 Atome Loan', '3100 Atome Loan ', 'Balance: 4000 Short: 2200', '',
+  'WEEK 2', 'January 5 ', '1300 Shopee paylater', 'Balance: 3000 Change: 1700', '',
+  'FEBRUARY', 'WEEK 1', 'February 1', '3100 Atome Loan', 'Balance: 3000 Short 100', '',
+  'APRIL\nWEEK 5', 'April 1', '3100 Atome Loan', 'Balance: 3000 Short 99', '',
+  'May 1', '3100 Atome Loan', '', 'August ', '3100 Atome Loan', 'September ', '', '5500 balance tiktok if loan', '',
+  'PAID RECORDS ', '', 'uly Bill', 'July 3', '900 Tiktok Loan (PAID)', 'July 23', '4000 Tiktok Loan ', '', 'Total: 4,500', 'Balance in Cash: 6200',
+  'September Bill', 'September 5', '500 Shopee PayLater (PAID)', 'FOOD PANDA - 2500 IF TULOY TULOY + 4k', '\\', 'Total: ₱500', 'Balance: 18350', 'Allowance: ₱10000', '',
+  'October Bill', 'October 18', '6000 Atome Loan 1K REMAIN', 'October 27', '1200 Tiktok Pay (PAID)', 'Checkpoint; 9513', '',
+  'November Bill', '', 'WEEK 1', 'November 1', '3100 Atome Loan (PAID)', 'November 2', '2200 Tiktok Loan (PAID)', '', 'WEEK 3', 'November 17', '800 Tiktok Loan', '',
+];
+function billsDoc(lines = BILLS_LINES) { return build(lines.map(t => p(t))); }
+
 async function all() {
   return {
     'November 2026 expenses.docx': await expensesDoc(),
@@ -131,7 +151,7 @@ async function all() {
   };
 }
 
-module.exports = { all, expensesDoc, statementDoc, allowanceDoc, budgetDoc, loanDoc, notesDoc, noHeaderDoc };
+module.exports = { all, expensesDoc, statementDoc, allowanceDoc, budgetDoc, loanDoc, notesDoc, noHeaderDoc, billsDoc, BILLS_LINES };
 
 if (require.main === module) {
   // node scripts/sample-docs.js <folder>  -> writes the samples there

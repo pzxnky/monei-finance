@@ -89,6 +89,27 @@ const MIGRATIONS = [
   ALTER TABLE transactions ADD COLUMN document_ref TEXT;
   CREATE INDEX tx_document ON transactions(document_id);
   `,
+  // 4: bills & loans plan
+  `
+  CREATE TABLE bill_items (id INTEGER PRIMARY KEY, lender TEXT NOT NULL, provider TEXT, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+    statement_balance INTEGER, status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid','paid','partial')), paid_amount INTEGER NOT NULL DEFAULT 0,
+    paid_date TEXT, transaction_id INTEGER, occurrence INTEGER NOT NULL DEFAULT 1, document_id INTEGER REFERENCES documents(id), source_line INTEGER, note TEXT, flags TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE INDEX bill_items_due ON bill_items(due_date);
+  CREATE TABLE bill_weeks (id INTEGER PRIMARY KEY, month TEXT NOT NULL, week INTEGER NOT NULL, balance INTEGER, balance_source TEXT NOT NULL DEFAULT 'doc', doc_info TEXT, notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE UNIQUE INDEX bill_weeks_unique ON bill_weeks(month, week) WHERE deleted_at IS NULL;
+  CREATE TABLE bill_flags (id INTEGER PRIMARY KEY, fkey TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, item_id INTEGER, month TEXT, week INTEGER, line INTEGER, document_id INTEGER,
+    resolved INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE UNIQUE INDEX bill_flags_key ON bill_flags(fkey) WHERE deleted_at IS NULL;
+  CREATE TABLE bill_notes (id INTEGER PRIMARY KEY, month TEXT, kind TEXT NOT NULL, amount INTEGER, text TEXT NOT NULL, document_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  INSERT OR IGNORE INTO settings(key, value) VALUES ('bills_carry', '1');
+  CREATE TABLE bill_debts (id INTEGER PRIMARY KEY, lender TEXT NOT NULL, current_balance INTEGER, note TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), deleted_at TEXT);
+  CREATE UNIQUE INDEX bill_debts_lender ON bill_debts(lender) WHERE deleted_at IS NULL;
+  ALTER TABLE transactions ADD COLUMN bill_item_id INTEGER;
+  `,
 ];
 
 function openDb(dataDir) {

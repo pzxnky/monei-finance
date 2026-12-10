@@ -7,7 +7,7 @@ const ENTITIES = Object.keys(SCHEMAS);
 const LABELS = {
   accounts: 'account', categories: 'category', income_sources: 'income source', loans: 'loan', loan_payments: 'loan payment',
   recurring: 'recurring item', transactions: 'transaction', rules: 'rule', budgets: 'budget', goals: 'goal',
-  goal_contributions: 'goal contribution', templates: 'template', import_mappings: 'import mapping', documents: 'document', document_versions: 'document version', doc_rules: 'document rule',
+  goal_contributions: 'goal contribution', templates: 'template', import_mappings: 'import mapping', documents: 'document', document_versions: 'document version', doc_rules: 'document rule', bill_items: 'bill', bill_weeks: 'bill week', bill_flags: 'bill flag', bill_notes: 'bill note', bill_debts: 'debt',
 };
 
 const OMITTED = '[long text not stored in history]';

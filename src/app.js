@@ -24,6 +24,8 @@ const NET = require('./lib/netallow');
 const QRCode = require('qrcode');
 const SYS = require('./services/system');
 const { Documents, KINDS: DOC_KINDS } = require('./services/documents');
+const { Bills } = require('./services/bills');
+const BX = require('./services/billsexport');
 
 const ROOT = path.join(__dirname, '..');
 const COOKIE = 'monei_sid';
@@ -39,6 +41,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const ocr = new OCR(dataDir);
   const uploads = new importer.UploadStore();
   documents = new Documents({ db, repo, ledger, finance, dataDir });
+  const bills = new Bills({ db, repo, ledger, finance, documents });
   const hosts = new Set(allowedHosts || []); // extra Host values (tests)
   // network.active: whether the server currently listens on all interfaces (phone access applied)
   const network = { port, active: !!phoneAccessActive };
@@ -573,6 +576,29 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
     res.json({ upload_id: x.upload_id, kind: 'document', filename: documents.get(+req.params.id).original_name, headers, rows: x.table.rows.slice(0, 200), total_rows: x.table.rows.length, config,
       matched_mapping: saved ? { id: saved.id, name: saved.name } : null, mappings: mappings.map(m => ({ id: m.id, name: m.name, config: m.config })), source: x.source, sources: x.sources, document_id: +req.params.id });
   }));
+  // bills & loans plan
+  app.get('/api/bills', wrap((req, res) => res.json({ ...bills.plan(), debts: bills.debts() })));
+  app.put('/api/bills/settings', wrap((req, res) => res.json(bills.setCarry(!!req.body.carry))));
+  app.put('/api/bills/weeks', wrap((req, res) => res.json(bills.setBalance(req.body || {}, actx(req)))));
+  app.post('/api/bills/items', wrap((req, res) => res.json(bills.addItem(req.body || {}, actx(req)))));
+  app.put('/api/bills/items/:id', wrap((req, res) => res.json(bills.updateItem(+req.params.id, req.body || {}, actx(req)))));
+  app.delete('/api/bills/items/:id', wrap((req, res) => res.json(bills.deleteItem(+req.params.id, actx(req)))));
+  app.post('/api/bills/items/:id/pay', wrap((req, res) => res.json(bills.pay(+req.params.id, req.body || {}, actx(req)))));
+  app.post('/api/bills/items/:id/unpay', wrap((req, res) => res.json(bills.unpay(+req.params.id, actx(req)))));
+  app.post('/api/bills/flags/:id', wrap((req, res) => res.json(bills.resolveFlag(+req.params.id, req.body.resolved !== false, actx(req)))));
+  app.put('/api/bills/debts', wrap((req, res) => res.json(bills.setDebtBalance(req.body.lender, req.body.balance, actx(req)))));
+  app.post('/api/bills/split/preview', wrap((req, res) => res.json(bills.splitPreview(req.body || {}))));
+  app.post('/api/bills/split', wrap((req, res) => res.json(bills.splitApply(req.body || {}, actx(req)))));
+  app.post('/api/bills/import/preview', wrap(async (req, res) => res.json(await bills.importPreview(+req.body.document_id))));
+  app.post('/api/bills/import', wrap(async (req, res) => res.json(await bills.importCommit(+req.body.document_id, actx(req)))));
+  app.post('/api/bills/docx', wrap(async (req, res) => res.json(await bills.cleanDocx(+req.body.document_id, actx(req)))));
+  app.get('/api/bills/export', wrap(async (req, res) => {
+    const plan = bills.plan();
+    const sym = ledger.settings().currency_symbol || '₱';
+    const stamp = D.todayISO();
+    if (req.query.format === 'pdf') return sendFile(res, await BX.billsPDF(plan, { symbol: sym }), 'application/pdf', `bills-plan-${stamp}.pdf`);
+    return sendFile(res, await BX.billsXLSX(plan, { symbol: sym }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `bills-plan-${stamp}.xlsx`);
+  }));
   app.get('/api/import-mappings', (req, res) => res.json(repo.list('import_mappings').map(m => ({ ...m, config: JSON.parse(m.config) }))));
   app.delete('/api/import-mappings/:id', wrap((req, res) => { const c = finance.ctx(actx(req)); repo.remove('import_mappings', +req.params.id, c); res.json({ ok: true, batch: c.batch }); }));
 
@@ -623,7 +649,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
   const timer = setInterval(() => { try { auth.purgeExpired(); } catch { /* ignore */ } }, 10 * 60 * 1000);
   timer.unref();
 
-  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, network, documents, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
+  return { app, db, repo, ledger, finance, auth, chat, ocr, hosts, network, documents, bills, close: async () => { clearInterval(timer); await ocr.close(); db.close(); } };
 }
 
 const ICONS = ['layout-dashboard', 'arrow-left-right', 'landmark', 'handshake', 'piggy-bank', 'target', 'chart-column', 'file-up', 'settings', 'history', 'trash-2', 'calendar-clock',
