@@ -277,3 +277,30 @@ test('bills service: import through Documents, re-import, pay/unpay/undo, split,
     assert.ok(texts.includes('DECEMBER 2026') && texts.includes('WEEK 1') && texts.some(t => /^3,100 Atome Loan \(PAID\)$/.test(t)));
   } finally { await s.stop(); }
 });
+
+test('cleaned .docx reads back to the same bills (re-import from it changes nothing)', async () => {
+  const s = await startApp();
+  try {
+    const c = s.client();
+    await c.post('/api/auth/signup', { username: 'owner', password: 'correct horse' });
+    await c.post('/api/accounts', { name: 'Cash', kind: 'cash' });
+    const fd = new FormData(); fd.append('file', new Blob([await S.billsDoc()]), 'bills.docx');
+    const doc = (await c.post('/api/documents', undefined, { form: fd })).data.row;
+    await c.post('/api/bills/import', { document_id: doc.id });
+    const before = s.db.prepare('SELECT lender, due_date, amount, status, paid_amount, statement_balance FROM bill_items WHERE deleted_at IS NULL ORDER BY due_date, lender, amount').all();
+    const r = await c.post('/api/bills/docx', { document_id: doc.id });
+    assert.equal(r.data.version.version_no, 2);
+    const again = await c.post('/api/bills/import', { document_id: doc.id });
+    assert.deepEqual([again.data.created, again.data.updated], [0, 0], JSON.stringify(again.data));
+    const after = s.db.prepare('SELECT lender, due_date, amount, status, paid_amount, statement_balance FROM bill_items WHERE deleted_at IS NULL ORDER BY due_date, lender, amount').all();
+    assert.deepEqual(after, before);
+    const text = (await c.get(`/api/documents/${doc.id}`)).data.content.blocks.filter(b => b.type === 'p').map(b => b.text);
+    assert.ok(text.includes('6,000 Atome Loan 1,000 REMAIN'));
+    assert.ok(text.includes('12,000/6,000 Atome Card'));
+    assert.ok(text.some(t => /^Balance: 3,000  Short: 3,800$/.test(t)));
+    // the cleaned text itself parses back to the same bills
+    const back = B.parseBills(text, { today: TODAY }).items.map(i => [i.lender, i.due_date, i.amount, i.status, i.paid_amount, i.statement_balance]).sort((x, y) => `${x[1]}${x[0]}${x[2]}`.localeCompare(`${y[1]}${y[0]}${y[2]}`));
+    const want = before.map(i => [i.lender, i.due_date, i.amount, i.status, i.paid_amount, i.statement_balance]).sort((x, y) => `${x[1]}${x[0]}${x[2]}`.localeCompare(`${y[1]}${y[0]}${y[2]}`));
+    assert.deepEqual(back, want);
+  } finally { await s.stop(); }
+});

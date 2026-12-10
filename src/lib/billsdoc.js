@@ -53,7 +53,8 @@ const RE = {
   change: /\bchange\s*:?\s*(₱?\s*[\d,.]+k?)/i,
   total: /^\s*total\s*:?\s*(₱?\s*[\d,.]+k?)\s*$/i,
   allowance: /^\s*allowance\s*:?\s*(₱?\s*[\d,.]+k?)\s*$/i,
-  remain: /\b(\d+(?:\.\d+)?)\s*(k)?\s*remain(?:ing|s)?\b/i,
+  remain: /\b(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*remain(?:ing|s)?\b/i,
+  yearHeading: /^\s*([a-z]{3,9})\s+(\d{4})\s*$/i,
 };
 
 /** Calendar week of the month: days 1-7 = 1, 8-14 = 2, 15-21 = 3, 22-28 = 4, 29+ = 5 */
@@ -108,6 +109,16 @@ function parseBills(paragraphs, { today = D.todayISO() } = {}) {
       if (/total/i.test(text)) { monthNotes.push({ month: key(), kind: 'note', text, section }); continue; }
       if (D.monthIndexFromName(words[0].toLowerCase()) !== hm) flag('heading', `"${text}" read as ${D.MONTHS[hm - 1].replace(/^./, c => c.toUpperCase())}`, { ...at, default: D.MONTHS[hm - 1] });
       startMonth(hm, text);
+      continue;
+    }
+    // "DECEMBER 2026": a month heading with its year
+    const yh = RE.yearHeading.exec(text);
+    if (yh && D.monthIndexFromName(yh[1].toLowerCase())) {
+      const mm = D.monthIndexFromName(yh[1].toLowerCase()), yy = Number(yh[2]);
+      if (!anchor) anchor = { y: yy, m: mm };
+      if (!(year === yy && month === mm)) copy++;
+      year = yy; month = mm; curWeek = null; curDate = null;
+      monthNotes.push({ month: key(), kind: 'heading', text, section });
       continue;
     }
     // "APRILWEEK 5"-style heading glued to a week
@@ -184,7 +195,7 @@ function parseBills(paragraphs, { today = D.todayISO() } = {}) {
       const item = { lender: lender.name, provider: lender.provider, due_date: date, amount: a2 ?? a1, statement_balance: a2 != null ? a1 : null, occurrence: n, status: paid ? 'paid' : 'unpaid', paid_amount: paid ? (a2 ?? a1) : 0, section, line: at.line, para: at.para, text, flags: [] };
       if (a2 != null) { const f = `"${text}": statement balance ${fmt(a1)}, minimum due ${fmt(a2)}; the plan uses ${fmt(a2)}`; item.flags.push(f); flag('amount', f, { ...at, default: a2 }); }
       if (remain) {
-        const left = Math.round(Number(remain[1]) * (remain[2] ? 1000 : 1) * 100);
+        const left = Math.round(Number(remain[1].replace(/,/g, '')) * (remain[2] ? 1000 : 1) * 100);
         item.status = 'partial'; item.paid_amount = Math.max(0, item.amount - left);
         const f = `"${text}": paid with ${fmt(left)} still remaining`; item.flags.push(f); flag('status', f, { ...at });
       }

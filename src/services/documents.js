@@ -224,6 +224,7 @@ class Documents {
       ...rest, classLabel: C.CLASSES[d.class], periodLabel: C.periodLabel(d.period),
       content: { title: content.title, blocks: content.blocks || null, tables: content.blocks ? null : content.tables, paragraphs: content.blocks ? null : content.paragraphs, editable: !!content.editable, sheets: content.sheets },
       version: content.version, versions: this.versions(id), sources,
+      billsLike: require('../lib/billsdoc').looksLikeBills((content.blocks ? content.blocks.filter(b => b.type === 'p').map(b => b.text) : (content.paragraphs || []).map(p => p.text))),
       transactions: this.db.prepare('SELECT t.id, t.date, t.type, t.amount, t.merchant, t.document_ref, c.name AS category_name, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id WHERE t.document_id = ? AND t.deleted_at IS NULL ORDER BY t.date, t.id').all(id).map(r => ({ ...r })),
     };
   }

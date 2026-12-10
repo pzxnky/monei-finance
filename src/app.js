@@ -316,6 +316,7 @@ function createApp({ dataDir = path.join(ROOT, 'data'), port = 8810, allowedHost
       budgets: ledger.budgets(to.slice(0, 7)), upcoming: ledger.upcoming(today, 30), recent: ledger.transactions({ limit: 8, sort: 'date', dir: 'desc' }).rows,
       loans: ledger.loans({ today }).map(l => ({ id: l.id, name: l.name, counterparty: l.counterparty, direction: l.direction, principal: l.principal, balance: l.status.balance, nextDueDate: l.status.nextDueDate, nextDueAmount: l.status.nextDueAmount, overdueAmount: l.status.overdueAmount, totalPaid: l.status.totalPaid })),
       income: ledger.incomeStatus({ from, to, today }), allowance: allowanceInfo, goals: ledger.goals(),
+      bills: (() => { const bp = bills.plan(today); if (!bp.months.length) return null; const items = bp.months.flatMap(m => m.weeks.flatMap(w => w.items)); return { summary: bp.summary, lenders: bp.lenders.filter(l => l.remaining).slice(0, 6), upcoming: items.filter(i => i.status !== 'paid' && i.due_date >= today).slice(0, 6) }; })(),
     });
   }));
 

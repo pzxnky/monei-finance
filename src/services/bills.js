@@ -7,6 +7,8 @@ const P = require('../lib/billsplan');
 const { HttpError, bad } = require('./validate');
 const { Docx } = require('../lib/docx');
 
+const CLEAN_NOTE = 'Cleaned and sorted bills plan (made by Monei)';
+
 class Bills {
   constructor({ db, repo, ledger, finance, documents }) { Object.assign(this, { db, repo, ledger, finance }); this._docs = documents; }
   get documents() { return typeof this._docs === 'function' ? this._docs() : this._docs; }
@@ -158,7 +160,10 @@ class Bills {
   // ---------- import from a document ----------
   async parseDocument(documentId) {
     const d = this.documents.get(documentId);
-    const content = await this.documents.content(d);
+    // read the owner's latest version, not a cleaned copy Monei generated (that would replace the owner's own figures)
+    const versions = this.db.prepare('SELECT * FROM document_versions WHERE document_id = ? AND deleted_at IS NULL ORDER BY version_no DESC').all(d.id);
+    const own = versions.find(v => v.note !== CLEAN_NOTE) || versions[0];
+    const content = await this.documents.content(d, own ? { ...own } : null);
     const paras = content.blocks ? content.blocks.filter(b => b.type === 'p').map(b => b.text) : (content.paragraphs || []).map(p => p.text);
     if (!B.looksLikeBills(paras)) throw bad('This document does not look like a bills plan (lines like "3952 Atome Loan (PAID)" under month and date lines)');
     return { doc: d, parsed: B.parseBills(paras, { today: D.todayISO() }) };
@@ -273,11 +278,13 @@ class Bills {
         let last = null;
         for (const it of w.items) {
           if (it.due_date !== last) { add(T.date, D.formatDate(it.due_date, 'MMMM D')); last = it.due_date; }
-          const st = it.status === 'paid' ? ' (PAID)' : it.status === 'partial' ? ` (PAID ${peso(it.paid_amount)}, ${peso(it.amount - it.paid_amount)} REMAIN)` : '';
+          const st = it.status === 'paid' ? ' (PAID)' : it.status === 'partial' ? ` ${peso(it.amount - it.paid_amount)} REMAIN` : '';
           add(T.bill, `${it.statement_balance ? peso(it.statement_balance) + '/' : ''}${peso(it.amount)} ${it.lender}${st}`);
         }
-        if (w.balance != null) add(T.balance, `Balance: ${peso(w.balance)}  ${w.result < 0 ? 'Short: ' + peso(-w.result) : 'Left: ' + peso(w.result)}`);
+        // the document's own style: Short / Change against that week's balance (carry-over is a separate line)
+        if (w.balance != null) { const r = w.balance - w.due; add(T.balance, `Balance: ${peso(w.balance)}  ${r < 0 ? 'Short: ' + peso(-r) : 'Change: ' + peso(r)}`); }
         else add(T.balance, `Total due: ${peso(w.due)}`);
+        if (w.carryIn) add(T.balance, `Carried in: ${peso(w.carryIn)}`);
         add(T.empty, '');
       }
       add(T.balance, `${D.monthLabel(m.month).split(' ')[0].toUpperCase()} TOTAL: ${peso(m.total)}  Paid: ${peso(m.paid)}  To pay: ${peso(m.toPay)}`);
@@ -285,7 +292,7 @@ class Bills {
     }
     docx.replaceBody(lines.map(l => ({ template: l.tpl, text: l.text })));
     const c = this.finance.ctx({ ...ctx, summary: `Cleaned bills document ${d.title}` });
-    const r = this.documents.newVersion(d, await docx.save(), 'Cleaned and sorted bills plan', c);
+    const r = this.documents.newVersion(d, await docx.save(), CLEAN_NOTE, c);
     await this.documents.refreshText(d);
     return { ...r, batch: c.batch };
   }
