@@ -11,6 +11,7 @@ const PAGES = {
   income: { title: 'Income', icon: 'wallet', load: () => import('./pages/income.js') },
   loans: { title: 'Loans', icon: 'handshake', load: () => import('./pages/loans.js') },
   budgets: { title: 'Budgets', icon: 'piggy-bank', load: () => import('./pages/budgets.js') },
+  bills: { title: 'Bills plan', icon: 'receipt', load: () => import('./pages/bills.js') },
   recurring: { title: 'Bills & recurring', icon: 'calendar-clock', load: () => import('./pages/recurring.js') },
   goals: { title: 'Goals', icon: 'target', load: () => import('./pages/goals.js') },
   reports: { title: 'Reports', icon: 'chart-column', load: () => import('./pages/reports.js') },
@@ -18,7 +19,7 @@ const PAGES = {
   documents: { title: 'Documents', icon: 'folder', load: () => import('./pages/documents.js') },
   settings: { title: 'Settings', icon: 'settings', load: () => import('./pages/settings.js') },
 };
-const NAV = [['Overview', ['dashboard', 'transactions', 'accounts', 'income']], ['Plan', ['loans', 'budgets', 'recurring', 'goals']], ['Records', ['reports', 'documents', 'import', 'settings']]];
+const NAV = [['Overview', ['dashboard', 'transactions', 'accounts', 'income']], ['Plan', ['bills', 'loans', 'budgets', 'recurring', 'goals']], ['Records', ['reports', 'documents', 'import', 'settings']]];
 
 const root = document.getElementById('app');
 let cleanup = null;

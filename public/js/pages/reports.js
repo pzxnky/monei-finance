@@ -24,6 +24,8 @@ export async function render(view) {
       h('div', { class: 'actions no-print' }, periodSeg, stepper,
         h('button', { class: 'btn', onclick: () => window.print() }, icon('printer'), 'Print'),
         h('button', { class: 'btn', onclick: async () => { try { toast('Saved ' + await download('/api/reports/pdf' + qs(p))); } catch (e) { errorToast(e); } } }, icon('download'), 'PDF'),
+        h('button', { class: 'btn', onclick: async () => { try { toast('Saved ' + await download('/api/bills/export?format=xlsx')); } catch (e) { errorToast(e); } } }, icon('receipt'), 'Bills plan (.xlsx)'),
+        h('button', { class: 'btn', onclick: async () => { try { toast('Saved ' + await download('/api/bills/export?format=pdf')); } catch (e) { errorToast(e); } } }, icon('receipt'), 'Bills plan (PDF)'),
         h('button', { class: 'btn primary', onclick: () => statementDialog(r) }, icon('file-spreadsheet'), 'Generate statement')));
     const s = r.summary;
     const prev = r.previous;

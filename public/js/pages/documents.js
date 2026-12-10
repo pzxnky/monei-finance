@@ -270,6 +270,13 @@ async function detail(view, id, ctx) {
   }
 
   async function renderMoney(body) {
+    if (d.billsLike) {
+      body.replaceChildren(h('div', { class: 'card stack' }, h('h2', { style: { fontSize: '15px' } }, 'This is a bills plan'),
+        h('p', { class: 'sec' }, 'It lists loan and pay-later bills by month, week and date. Import it into the Bills plan to track what is due each week, mark bills paid and see if you are short. Importing an updated version later only changes what changed.'),
+        h('div', { class: 'btn-row' }, h('a', { class: 'btn primary', href: `#/bills?import=${id}` }, icon('receipt'), 'Review and import bills'),
+          d.kind === 'docx' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api.post('/api/bills/docx', { document_id: id }); toast(`Saved a cleaned copy as version ${r.version.version_no}`, { undo: r.batch }); changed(); } catch (e) { errorToast(e); } } }, icon('file-text'), 'Make a cleaned, sorted copy from my Bills plan') : null)));
+      return;
+    }
     if (!d.sources.length) { body.replaceChildren(empty({ title: 'No amounts found', text: 'This document has no dates and amounts Monei can read. Tables with dates and amounts, or lines like "Nov 3 – lunch ₱250", work best.' })); return; }
     const box = h('div', { class: 'stack' });
     body.replaceChildren(box);

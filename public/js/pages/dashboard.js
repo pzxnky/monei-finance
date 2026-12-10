@@ -121,7 +121,21 @@ function build(d) {
   return h('div', { class: 'stack' }, head, quickAddBar(), stats, row2,
     h('div', { class: 'grid cols-2' }, catCard, budgetCard),
     h('div', { class: 'grid cols-3' }, upcomingCard, recentCard, h('div', { class: 'stack' }, loanCard)),
+    d.bills ? billsCard(d.bills) : null,
     h('div', { class: 'grid cols-2' }, accCard, incomeCard));
+}
+
+function billsCard(b) {
+  const s = b.summary, tw = s.thisWeek;
+  const res = tw && tw.result != null ? (tw.result < 0 ? `Short ${money(-tw.result)}` : `Left ${money(tw.result)}`) : tw && tw.empty ? 'No bills' : 'No money set';
+  return h('div', { class: 'grid cols-3' },
+    h('div', { class: 'card stack', style: { gap: '12px' } }, h('div', { class: 'card-head', style: { marginBottom: 0 } }, h('h2', null, 'This week\'s bills'), h('div', { class: 'right' }, h('a', { href: '#/bills', class: 'hint' }, 'Bills plan'))),
+      h('div', { class: ['big-figure', tw && tw.result < 0 ? 'neg' : ''], style: { fontSize: '28px' } }, res),
+      h('dl', { class: 'kv' }, h('dt', null, 'Bills this week'), h('dd', null, money(tw ? tw.due : 0)), h('dt', null, 'Overdue'), h('dd', { class: s.overdue ? 'neg' : '' }, money(s.overdue)), h('dt', null, 'Still owed'), h('dd', null, money(s.owed)))),
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Upcoming bills')),
+      b.upcoming.length ? h('div', { class: 'list' }, b.upcoming.map(i => h('div', { class: 'list-row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, i.lender), h('div', { class: 'meta' }, relDay(i.due_date))), h('span', { class: 'amount' }, money(i.amount - (i.paid_amount || 0)))))) : empty({ compact: true, title: 'Nothing coming up' })),
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Left to pay by lender')),
+      h('div', { class: 'list' }, b.lenders.map(l => h('div', { class: 'list-row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, l.lender), h('div', { class: 'meta' }, l.payoffMonth ? 'Done ' + fmtDate(l.payoffMonth + '-01', 'month') : '')), h('span', { class: 'amount' }, money(l.remaining)))))));
 }
 
 function allowanceCard(d) {
