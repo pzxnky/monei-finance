@@ -545,3 +545,5 @@ ins { color: var(--accent-ink); text-decoration: none; font-weight: 500; }
   body { background: #fff; color: #000; }
 }
 .bills-flags { max-height: 420px; overflow-y: auto; }
+.bills-flags > * { flex-shrink: 0; }
+.bills-flags .list-row { align-items: flex-start; }

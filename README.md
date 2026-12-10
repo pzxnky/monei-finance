@@ -65,6 +65,18 @@ If the recovery code is lost too: stop the app, back up `data/monei.db`, and del
 
 Keyboard: `N` new transaction, `/` open Ask, `Esc` closes dialogs.
 
+## Bills plan
+
+**Plan → Bills plan** tracks loan and pay-later bills (Atome, Tiktok, Shopee and others) week by week.
+
+- **Import your bills document** from Documents: upload it, open its **Money** tab and choose **Review and import bills**. The reader understands the layout `MONTH` → `WEEK n` → `Month D` → `3952 Atome Loan (PAID)` with `Balance: … Short: …` / `Change: …` notes and a `PAID RECORDS` history. Lender names are normalized ("TiktokLoan", "Tiktok Pay" → Tiktok PayLater). Everything it had to decide (typo dates, a missing heading, the same loan twice on one day, "16355/8325" = statement balance / minimum due, "1K REMAIN" = part paid, unpaid past bills) is listed under **Check these**, where you can correct it or mark it OK. Importing an updated version of the same document only updates what changed; payments you made in Monei are never undone by the document.
+- **Weeks** follow the calendar (days 1–7 = week 1, 8–14 = week 2, 15–21 = week 3, 22–28 = week 4, 29+ = week 5); your own week labels are kept as notes when they differ. Each week shows the bills, the money available (from your document, your own figure, or your expected allowance), carried in, **Short** or **Left**, and carried out. **Carry leftovers** (on by default) moves a week's leftover into the next week; a short week does not carry anything. Where your document's own Short/Change differs from the sum, both are shown and flagged; Monei never changes its math to match.
+- **Pay** marks a bill paid or part paid and records the payment as spending in the Loans category (undo from the toast, History, or "Undo paid").
+- **Set balance** records a debt's current balance (kept in History). **Split into months** turns a balance into monthly bills: balance ÷ months with the last month absorbing the rounding (₱18,260 / 3 = 6,086.67 + 6,086.67 + 6,086.66), or your own monthly amount (it tells you if months × amount does not cover the balance), a first due date and an optional monthly fee. Re-splitting replaces only unpaid bills from the first new date on.
+- **Exports**: the Bills plan page (and Reports) download a spreadsheet (Summary, Plan by month and week with live formulas for totals, carried in/out and short/left, By lender, Paid history) and a PDF with the same content. The document's Money tab can also save a cleaned, sorted copy of your bills document as a new version, in your document's own fonts.
+- **Chat**: "what bills are due this week?", "how much am I short this week?", "how much do I still owe Atome?", "mark Atome 3952 paid", "paid 946 tiktok", "split atome card 18260 into 3 months", "make my bills spreadsheet", "bills pdf".
+- Command line (server stopped): `node scripts/bills-import.js --file bills.docx [--balance "Atome Card=18260"] [--export folder] [--clean-docx]` runs the same import.
+
 ## Documents
 
 **Records → Documents** keeps your Word files (and Excel, CSV, PDF and text files) next to your money.
@@ -132,6 +144,7 @@ Never forward port 8810 on your router or use any "expose to the internet" tunne
 ```
 npm test        # unit and API tests (node:test)
 npm run e2e     # end-to-end run in Microsoft Edge on port 8811 with a throwaway data folder; screenshots in ./screenshots
+npm run e2e:bills  # bills plan: synthetic bills document through Documents, plan, pay, split, exports, chat (port 8815)
 npm run e2e:docs   # documents: upload generated sample .docx files, file, edit, sort, fix totals, import, download and re-check (port 8814)
 node scripts/sample-docs.js <folder>  # write the sample documents used by the tests
 npm run e2e:phone  # phone access: turns it on, uses the app from the LAN address in a phone-sized browser (port 8812)

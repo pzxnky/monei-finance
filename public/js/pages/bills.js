@@ -68,7 +68,7 @@ export async function render(view, ctx) {
     const hiddenCount = p.months.length - months.length;
     const body = h('div', { class: 'stack' }, ...months.map(m => monthCard(m, today, notes.filter(n => n.month === m.month))));
     const histBtn = hiddenCount || showHistory ? h('button', { class: 'btn ghost', onclick: () => { showHistory = !showHistory; store('billsHistory', showHistory); draw(); } }, showHistory ? 'Hide paid months' : `Show ${hiddenCount} fully paid month${hiddenCount === 1 ? '' : 's'}`) : null;
-    view.replaceChildren(head, h('div', { class: 'stack' }, importBox, stats, h('div', { class: 'grid cols-main' }, lenders, flags || h('div')), histBtn, body));
+    view.replaceChildren(head, h('div', { class: 'stack' }, importBox, stats, lenders, flags, histBtn, body));
   }
 
   function monthCard(m, today, notes) {
